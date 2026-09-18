@@ -23,6 +23,7 @@ import { TeamPanel } from "@/components/team-panel";
 import { CategoryTag, SeverityBadge, StatusBadge, duration, timeAgo } from "@/components/status";
 import { IncidentActions } from "@/components/incident-actions";
 import { IncidentComparison } from "@/components/incident-comparison";
+import { IncidentEmailPanel } from "@/components/incident-email-panel";
 import { useIncidentHistoryStats } from "@/lib/incident-history";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";

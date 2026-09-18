@@ -1,11 +1,12 @@
-import { AlertTriangle, CheckCircle2, CircleDot, Flame, ShieldAlert, Signal } from "lucide-react";
+import { AlertTriangle, CheckCircle2, CircleDot, Flame, ShieldAlert, Signal, XCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { CATEGORY_LABELS, type Category } from "@/lib/ticket-pool";
 
 const statusMap = {
-  forming: { label: "Forming", icon: CircleDot, className: "border-sev-medium/50 text-sev-medium bg-sev-medium/10" },
+  forming: { label: "Assessing", icon: CircleDot, className: "border-sev-medium/50 text-sev-medium bg-sev-medium/10" },
   confirmed: { label: "Confirmed", icon: ShieldAlert, className: "border-sev-high/50 text-sev-high bg-sev-high/10" },
   resolved: { label: "Resolved", icon: CheckCircle2, className: "border-ok/50 text-ok bg-ok/10" },
+  closed: { label: "Closed", icon: XCircle, className: "border-border text-muted-foreground bg-muted" },
 } as const;
 
 const severityMap = {

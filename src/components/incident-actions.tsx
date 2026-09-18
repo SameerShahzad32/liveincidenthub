@@ -8,10 +8,10 @@ import { cn } from "@/lib/utils";
 
 type Status = "confirmed" | "resolved" | "closed";
 
-const ACTIONS: { status: Status; label: string; icon: typeof CheckCircle2 }[] = [
-  { status: "confirmed", label: "Confirm", icon: ShieldCheck },
-  { status: "resolved", label: "Resolve", icon: CheckCircle2 },
-  { status: "closed", label: "Close", icon: XCircle },
+const ACTIONS: { status: Status; label: string; done: string; icon: typeof CheckCircle2 }[] = [
+  { status: "confirmed", label: "Confirm", done: "Confirmed", icon: ShieldCheck },
+  { status: "resolved", label: "Resolve", done: "Resolved", icon: CheckCircle2 },
+  { status: "closed", label: "Close", done: "Closed", icon: XCircle },
 ];
 
 /** The three actions available on every incident, anywhere it appears. */
@@ -66,7 +66,7 @@ export function IncidentActions({
             onClick={() => void apply(action.status)}
           >
             <Icon className="h-4 w-4" aria-hidden />
-            {isCurrent ? `${action.label}ed`.replace("Confirmeded", "Confirmed") : action.label}
+            {isCurrent ? action.done : action.label}
           </Button>
         );
       })}

@@ -17,6 +17,7 @@ type IdentityValue = {
   me: Specialist | null;
   onlineIds: string[];
   setMe: (id: string) => void;
+  signOut: () => void;
   ready: boolean;
 };
 
@@ -25,6 +26,7 @@ const IdentityContext = createContext<IdentityValue>({
   me: null,
   onlineIds: [],
   setMe: () => {},
+  signOut: () => {},
   ready: false,
 });
 
@@ -64,6 +66,10 @@ export function IdentityProvider({ children }: { children: ReactNode }) {
       setMe: (next: string) => {
         window.localStorage.setItem(STORAGE_KEY, next);
         setId(next);
+      },
+      signOut: () => {
+        window.localStorage.removeItem(STORAGE_KEY);
+        setId(null);
       },
     };
   }, [specialists, id, ready, globallyPresent]);

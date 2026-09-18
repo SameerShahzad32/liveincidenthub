@@ -1,4 +1,13 @@
-export type Category = "cloud_outage" | "domain_verification" | "chat_error" | "billing";
+export type Category =
+  | "cloud_outage"
+  | "domain_verification"
+  | "chat_error"
+  | "billing"
+  | "how_to"
+  | "feature_request"
+  | "account_access"
+  | "integrations"
+  | "feedback";
 
 /** Categories we no longer ingest, count or display anywhere. */
 export const IGNORED_CATEGORIES = ["other"];
@@ -8,6 +17,11 @@ export const CATEGORY_LABELS: Record<Category, string> = {
   domain_verification: "Domain verification",
   chat_error: "Chat error",
   billing: "Billing",
+  how_to: "How-to",
+  feature_request: "Feature request",
+  account_access: "Account access",
+  integrations: "Integrations",
+  feedback: "Feedback",
 };
 
 export const CATEGORY_AREAS: Record<Category, string> = {
@@ -15,6 +29,11 @@ export const CATEGORY_AREAS: Record<Category, string> = {
   domain_verification: "Domains / DNS",
   chat_error: "Chat / Messaging",
   billing: "Billing / Payments",
+  how_to: "Product guidance",
+  feature_request: "Product feedback",
+  account_access: "Accounts / Login",
+  integrations: "Integrations",
+  feedback: "Product feedback",
 };
 
 type PoolItem = { subject: string; body: string; category: Category };
@@ -79,7 +98,13 @@ export const CLUSTER_POOL: Record<string, PoolItem[]> = {
   ],
 };
 
-/** Ordinary background noise — should not form incidents on its own. */
+/** Categories that are allowed to group into an incident. */
+export const INCIDENT_CATEGORIES = Object.keys(CLUSTER_POOL);
+
+/**
+ * Ordinary day-to-day support traffic. These categories are never grouped into
+ * an incident — they are the everyday variety around the clusters.
+ */
 export const NOISE_POOL: PoolItem[] = [
   { subject: "How do I change my billing email?", body: "Invoices should go to our finance inbox.", category: "billing" },
   { subject: "Refund for a duplicate charge", body: "I was charged twice this month.", category: "billing" },
@@ -87,6 +112,30 @@ export const NOISE_POOL: PoolItem[] = [
   { subject: "Seat count looks wrong", body: "We were billed for more seats than we have.", category: "billing" },
   { subject: "Invoice VAT number is missing", body: "Our finance team needs the VAT number on invoices.", category: "billing" },
   { subject: "Card declined on renewal", body: "Our renewal payment failed even though the card is valid.", category: "billing" },
+
+  { subject: "How do I invite a teammate?", body: "I cannot find where to add someone to my workspace.", category: "how_to" },
+  { subject: "Where do I find my usage history?", body: "I would like to review what we used last month.", category: "how_to" },
+  { subject: "Can I rename a project?", body: "I picked the wrong name when I created it.", category: "how_to" },
+  { subject: "How do I export my data?", body: "We need a copy of our records for an internal review.", category: "how_to" },
+  { subject: "Best way to organise environments?", body: "Should I use separate projects for staging and production?", category: "how_to" },
+
+  { subject: "Please add dark mode to the mobile view", body: "The desktop app has it but my phone does not.", category: "feature_request" },
+  { subject: "Bulk actions would save us hours", body: "Selecting items one by one is slow for large lists.", category: "feature_request" },
+  { subject: "Can we get weekly summary emails?", body: "A Monday digest would help the team stay aligned.", category: "feature_request" },
+  { subject: "Request: custom roles", body: "We need something between viewer and admin.", category: "feature_request" },
+
+  { subject: "Password reset email never arrived", body: "I have tried three times and nothing lands in my inbox.", category: "account_access" },
+  { subject: "Two-factor code not accepted", body: "My authenticator codes are being rejected since I changed phones.", category: "account_access" },
+  { subject: "Locked out after too many attempts", body: "Could you unlock my account please?", category: "account_access" },
+  { subject: "Need to transfer workspace ownership", body: "Our previous admin has left the company.", category: "account_access" },
+
+  { subject: "Slack notifications stopped for my workspace", body: "Only my own workspace seems affected since I reinstalled the app.", category: "integrations" },
+  { subject: "How do I connect GitHub?", body: "I want commits to show up against my project.", category: "integrations" },
+  { subject: "Zapier step returns an empty payload", body: "The trigger fires but the fields come through blank.", category: "integrations" },
+
+  { subject: "Thanks for the quick fix yesterday", body: "Just wanted to say the team was very helpful.", category: "feedback" },
+  { subject: "Onboarding was confusing", body: "It took me a while to understand the first screen.", category: "feedback" },
+  { subject: "Love the new layout", body: "Much easier to find what I need now.", category: "feedback" },
 ];
 
 export const SENDER_POOL = [

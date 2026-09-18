@@ -14,6 +14,24 @@ export type Database = {
   }
   public: {
     Tables: {
+      app_settings: {
+        Row: {
+          key: string
+          updated_at: string
+          value: string
+        }
+        Insert: {
+          key: string
+          updated_at?: string
+          value: string
+        }
+        Update: {
+          key?: string
+          updated_at?: string
+          value?: string
+        }
+        Relationships: []
+      }
       escalation_packets: {
         Row: {
           example_ticket_ids: string[]
@@ -208,6 +226,8 @@ export type Database = {
           resolved_at: string | null
           severity: string
           severity_locked: boolean
+          slack_channel_id: string | null
+          slack_message_ts: string | null
           status: string
           ticket_count: number
           title: string
@@ -221,6 +241,8 @@ export type Database = {
           resolved_at?: string | null
           severity?: string
           severity_locked?: boolean
+          slack_channel_id?: string | null
+          slack_message_ts?: string | null
           status?: string
           ticket_count?: number
           title: string
@@ -234,6 +256,8 @@ export type Database = {
           resolved_at?: string | null
           severity?: string
           severity_locked?: boolean
+          slack_channel_id?: string | null
+          slack_message_ts?: string | null
           status?: string
           ticket_count?: number
           title?: string

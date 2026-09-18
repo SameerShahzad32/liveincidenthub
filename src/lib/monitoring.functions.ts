@@ -79,7 +79,9 @@ async function detectIncidents(supabase: SupabaseClient) {
   let touched: string | null = null;
 
   for (const [category, ticketIds] of byCategory) {
-    if (category === "other") continue;
+    // Only outage-style categories can group into an incident. Everyday
+    // traffic (billing, how-to, feature requests, ...) always stays loose.
+    if (!INCIDENT_CATEGORIES.includes(category)) continue;
     const { data: open } = await supabase
       .from("incidents")
       .select("id, ticket_count, status, severity_locked")

@@ -1,16 +1,13 @@
-export type Category =
-  | "cloud_outage"
-  | "domain_verification"
-  | "chat_error"
-  | "billing"
-  | "other";
+export type Category = "cloud_outage" | "domain_verification" | "chat_error" | "billing";
+
+/** Categories we no longer ingest, count or display anywhere. */
+export const IGNORED_CATEGORIES = ["other"];
 
 export const CATEGORY_LABELS: Record<Category, string> = {
   cloud_outage: "Cloud outage",
   domain_verification: "Domain verification",
   chat_error: "Chat error",
   billing: "Billing",
-  other: "Other",
 };
 
 export const CATEGORY_AREAS: Record<Category, string> = {
@@ -18,7 +15,6 @@ export const CATEGORY_AREAS: Record<Category, string> = {
   domain_verification: "Domains / DNS",
   chat_error: "Chat / Messaging",
   billing: "Billing / Payments",
-  other: "General",
 };
 
 type PoolItem = { subject: string; body: string; category: Category };
@@ -89,12 +85,8 @@ export const NOISE_POOL: PoolItem[] = [
   { subject: "Refund for a duplicate charge", body: "I was charged twice this month.", category: "billing" },
   { subject: "Annual billing discount?", body: "Do you offer a discount for paying yearly?", category: "billing" },
   { subject: "Seat count looks wrong", body: "We were billed for more seats than we have.", category: "billing" },
-  { subject: "Feature request: dark mode", body: "A dark theme for the dashboard would be great.", category: "other" },
-  { subject: "How do I roll back a deploy?", body: "Can I revert to yesterday's version?", category: "other" },
-  { subject: "Cannot invite a teammate", body: "Invites bounce back with an error.", category: "other" },
-  { subject: "Export a page as PDF?", body: "Is there any way to export to PDF?", category: "other" },
-  { subject: "Search is not finding my files", body: "Search returns nothing even for exact names.", category: "other" },
-  { subject: "Account deletion request", body: "Please tell me how to delete my account.", category: "other" },
+  { subject: "Invoice VAT number is missing", body: "Our finance team needs the VAT number on invoices.", category: "billing" },
+  { subject: "Card declined on renewal", body: "Our renewal payment failed even though the card is valid.", category: "billing" },
 ];
 
 export const SENDER_POOL = [

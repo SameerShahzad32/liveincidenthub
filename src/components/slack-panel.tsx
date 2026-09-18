@@ -20,8 +20,10 @@ export function SlackPanel() {
   const saveChannel = useServerFn(setSlackChannel);
   const sync = useServerFn(syncSlackIncidents);
   const [status, setStatus] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<{ id: string; name: string } | null>(null);
 
-  const current = useQuery({ queryKey: ["slack", "channel"], queryFn: () => loadChannel({}) });
+  const query = useQuery({ queryKey: ["slack", "channel"], queryFn: () => loadChannel({}) });
+  const current = { data: chosen ?? query.data ?? null, refetch: query.refetch };
   const channels = useQuery({ queryKey: ["slack", "channels"], queryFn: () => loadChannels({}) });
 
   const appUrl = typeof window === "undefined" ? null : window.location.origin;
@@ -31,6 +33,7 @@ export function SlackPanel() {
       const channel = (channels.data ?? []).find((c) => c.id === id);
       if (!channel) return;
       const result = await saveChannel({ data: { id: channel.id, name: channel.name, appUrl } });
+      setChosen({ id: channel.id, name: channel.name });
       return result;
     },
     onSuccess: (result) => {

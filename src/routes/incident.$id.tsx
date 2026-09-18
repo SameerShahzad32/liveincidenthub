@@ -1,0 +1,454 @@
+import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { useState } from "react";
+import { toast } from "sonner";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Clipboard,
+  MessageSquarePlus,
+  Send,
+  Siren,
+  Sparkles,
+  Ticket as TicketIcon,
+} from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { useIdentity } from "@/lib/identity";
+import { useFreshIds, useLiveTables } from "@/hooks/use-live";
+import { usePresence } from "@/hooks/use-presence";
+import { useTicketStream } from "@/hooks/use-ticket-stream";
+import { TeamPanel } from "@/components/team-panel";
+import { CategoryTag, SeverityBadge, StatusBadge, duration, timeAgo } from "@/components/status";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { Separator } from "@/components/ui/separator";
+import { cn } from "@/lib/utils";
+import { castEscalationVote, generateSuggestedResponse } from "@/lib/monitoring.functions";
+
+export const Route = createFileRoute("/incident/$id")({
+  head: () => ({
+    meta: [
+      { title: "Incident Room — The Live Monitoring Room" },
+      {
+        name: "description",
+        content:
+          "The shared incident room: linked tickets, the team's current understanding, the customer reply and escalation.",
+      },
+      { property: "og:title", content: "Incident Room — The Live Monitoring Room" },
+      {
+        property: "og:description",
+        content:
+          "The shared incident room: linked tickets, the team's current understanding, the customer reply and escalation.",
+      },
+    ],
+  }),
+  component: IncidentRoom,
+});
+
+function IncidentRoom() {
+  const { id } = Route.useParams();
+  const { me, specialists } = useIdentity();
+  const queryClient = useQueryClient();
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useTicketStream(true);
+  useLiveTables(
+    ["incidents", "tickets", "incident_notes", "incident_responses", "escalation_votes", "escalation_packets"],
+    [
+      ["incident", id],
+      ["incident-tickets", id],
+      ["incident-notes", id],
+      ["incident-response", id],
+      ["incident-votes", id],
+      ["incident-packet", id],
+    ],
+  );
+  const present = usePresence(`room:incident:${id}`, me?.id ?? null, me?.name);
+
+  const incident = useQuery({
+    queryKey: ["incident", id],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("incidents").select("*").eq("id", id).maybeSingle();
+      if (error) throw error;
+      if (!data) throw notFound();
+      return data;
+    },
+  });
+
+  const tickets = useQuery({
+    queryKey: ["incident-tickets", id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("tickets")
+        .select("id, subject, user_email, category, submitted_at, body_text")
+        .eq("incident_id", id)
+        .order("submitted_at", { ascending: false });
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  const notes = useQuery({
+    queryKey: ["incident-notes", id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("incident_notes")
+        .select("id, content, created_at, specialist_id")
+        .eq("incident_id", id)
+        .order("created_at", { ascending: true });
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  const response = useQuery({
+    queryKey: ["incident-response", id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("incident_responses")
+        .select("id, suggested_response_text, created_at")
+        .eq("incident_id", id)
+        .eq("is_active", true)
+        .order("created_at", { ascending: false })
+        .limit(1);
+      if (error) throw error;
+      return data?.[0] ?? null;
+    },
+  });
+
+  const votes = useQuery({
+    queryKey: ["incident-votes", id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("escalation_votes")
+        .select("id, specialist_id, voted_at")
+        .eq("incident_id", id);
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  const packet = useQuery({
+    queryKey: ["incident-packet", id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("escalation_packets")
+        .select("id, summary_text, generated_at, status, example_ticket_ids")
+        .eq("incident_id", id)
+        .order("generated_at", { ascending: false })
+        .limit(1);
+      if (error) throw error;
+      return data?.[0] ?? null;
+    },
+  });
+
+  const generate = useServerFn(generateSuggestedResponse);
+  const vote = useServerFn(castEscalationVote);
+
+  const ticketRows = tickets.data ?? [];
+  const freshTickets = useFreshIds(ticketRows.map((t) => t.id));
+  const freshNotes = useFreshIds((notes.data ?? []).map((n) => n.id));
+
+  if (incident.isLoading) {
+    return <main className="p-8 text-sm text-muted-foreground">Opening the incident room…</main>;
+  }
+  if (!incident.data) {
+    return (
+      <main className="p-8 text-sm text-muted-foreground">
+        That incident no longer exists.{" "}
+        <Link to="/" className="underline">
+          Back to the live feed
+        </Link>
+      </main>
+    );
+  }
+
+  const data = incident.data;
+  const readOnly = data.status === "resolved";
+  const onlineCount = Math.max(
+    1,
+    new Set([...specialists.filter((s) => s.is_online).map((s) => s.id), ...present.map((p) => p.id)]).size,
+  );
+  const myVote = (votes.data ?? []).some((v) => v.specialist_id === me?.id);
+  const nameOf = (specialistId: string | null) =>
+    specialists.find((s) => s.id === specialistId)?.name ?? "Auto-detection";
+  const colorOf = (specialistId: string | null) =>
+    specialists.find((s) => s.id === specialistId)?.avatar_color ?? "var(--muted-foreground)";
+
+  const refresh = (keys: string[][]) => {
+    for (const key of keys) void queryClient.invalidateQueries({ queryKey: key });
+  };
+
+  const addNote = async () => {
+    if (!note.trim() || !me) return;
+    const content = note.trim();
+    setNote("");
+    const { error } = await supabase
+      .from("incident_notes")
+      .insert({ incident_id: id, specialist_id: me.id, content });
+    if (error) toast.error("Your note didn't save. Try again.");
+    refresh([["incident-notes", id]]);
+  };
+
+  const onGenerate = async () => {
+    setBusy(true);
+    try {
+      await generate({ data: { incidentId: id } });
+      refresh([["incident-response", id]]);
+      toast.success("Suggested reply ready");
+    } catch {
+      toast.error("Could not generate a reply just now.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onVote = async () => {
+    if (!me) return;
+    setBusy(true);
+    try {
+      const result = await vote({ data: { incidentId: id, specialistId: me.id } });
+      refresh([["incident-votes", id], ["incident-packet", id], ["incident", id]]);
+      if (result.packet) toast.warning("Escalation packet generated for engineering");
+    } catch {
+      toast.error("Vote didn't register. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const setStatus = async (status: "confirmed" | "resolved") => {
+    const patch =
+      status === "resolved"
+        ? { status, resolved_at: new Date().toISOString() }
+        : { status, resolved_at: null };
+    const { error } = await supabase.from("incidents").update(patch).eq("id", id);
+    if (error) {
+      toast.error("Could not update the incident.");
+      return;
+    }
+    refresh([["incident", id], ["incidents", "active"], ["incidents", "archive"]]);
+    toast.success(status === "resolved" ? "Incident resolved and archived" : "Incident confirmed");
+  };
+
+  return (
+    <main className="mx-auto max-w-[1400px] px-4 py-6">
+      <Link
+        to="/"
+        className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+      >
+        <ArrowLeft className="h-4 w-4" aria-hidden /> Live feed
+      </Link>
+
+      <Card className="mt-3 p-5">
+        <div className="flex flex-wrap items-center gap-3">
+          <h1 className="text-xl font-semibold">{data.title}</h1>
+          <StatusBadge status={data.status} />
+          <SeverityBadge severity={data.severity} />
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+          <span>{data.ticket_count} tickets linked</span>
+          <span>Affected area: {data.affected_area}</span>
+          <span>
+            {readOnly && data.resolved_at
+              ? `Resolved in ${duration(data.created_at, data.resolved_at)}`
+              : `Started ${timeAgo(data.created_at)}`}
+          </span>
+        </div>
+        {!readOnly && (
+          <div className="mt-4 flex flex-wrap gap-2">
+            {data.status === "forming" && (
+              <Button size="sm" onClick={() => setStatus("confirmed")}>
+                <CheckCircle2 className="h-4 w-4" aria-hidden /> Confirm incident
+              </Button>
+            )}
+            <Button size="sm" variant="secondary" onClick={() => setStatus("resolved")}>
+              <CheckCircle2 className="h-4 w-4" aria-hidden /> Resolve incident
+            </Button>
+          </div>
+        )}
+        {readOnly && (
+          <p className="mt-4 rounded border border-ok/40 bg-ok/10 px-3 py-2 text-sm text-ok">
+            This incident is resolved — the room is read-only.
+          </p>
+        )}
+      </Card>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="space-y-6">
+          <Card className="overflow-hidden p-0">
+            <div className="flex items-center gap-2 border-b border-border px-4 py-3">
+              <TicketIcon className="h-4 w-4 text-primary" aria-hidden />
+              <h2 className="text-sm font-semibold">Linked tickets</h2>
+              <span className="ml-auto text-xs text-muted-foreground">{ticketRows.length} attached</span>
+            </div>
+            <ul className="max-h-[420px] divide-y divide-border overflow-y-auto">
+              {ticketRows.map((ticket) => (
+                <li
+                  key={ticket.id}
+                  className={cn("px-4 py-2.5", freshTickets.has(ticket.id) && "flash-in")}
+                >
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                    <CategoryTag category={ticket.category} />
+                    <span className="min-w-0 flex-1 truncate font-medium">{ticket.subject}</span>
+                    <span className="text-xs text-muted-foreground">{ticket.user_email}</span>
+                    <span className="w-16 text-right font-mono text-xs text-muted-foreground">
+                      {timeAgo(ticket.submitted_at)}
+                    </span>
+                  </div>
+                  <p className="mt-1 truncate text-xs text-muted-foreground">{ticket.body_text}</p>
+                </li>
+              ))}
+            </ul>
+          </Card>
+
+          <Card className="p-4">
+            <div className="flex items-center gap-2">
+              <MessageSquarePlus className="h-4 w-4 text-primary" aria-hidden />
+              <h2 className="text-sm font-semibold">Shared understanding</h2>
+              <span className="ml-auto text-xs text-muted-foreground">
+                everyone sees these instantly
+              </span>
+            </div>
+            <ol className="mt-3 space-y-3">
+              {(notes.data ?? []).map((entry) => (
+                <li
+                  key={entry.id}
+                  className={cn("flex gap-3 rounded px-1 py-1", freshNotes.has(entry.id) && "flash-in")}
+                >
+                  <span
+                    className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-background"
+                    style={{ backgroundColor: colorOf(entry.specialist_id) }}
+                  >
+                    {nameOf(entry.specialist_id).charAt(0)}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-xs text-muted-foreground">
+                      {nameOf(entry.specialist_id)} · {timeAgo(entry.created_at)}
+                    </p>
+                    <p className="text-sm">{entry.content}</p>
+                  </div>
+                </li>
+              ))}
+              {(notes.data ?? []).length === 0 && (
+                <li className="text-sm text-muted-foreground">No notes yet — add the first one.</li>
+              )}
+            </ol>
+            {!readOnly && (
+              <>
+                <Separator className="my-4" />
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Textarea
+                    value={note}
+                    onChange={(event) => setNote(event.target.value)}
+                    placeholder="What do we know right now?"
+                    rows={2}
+                    className="flex-1"
+                    aria-label="Add a note"
+                  />
+                  <Button onClick={addNote} disabled={!note.trim()} className="sm:self-end">
+                    <Send className="h-4 w-4" aria-hidden /> Post
+                  </Button>
+                </div>
+              </>
+            )}
+          </Card>
+
+          <Card className="p-4">
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-primary" aria-hidden />
+              <h2 className="text-sm font-semibold">Suggested response</h2>
+              {!readOnly && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="ml-auto"
+                  onClick={onGenerate}
+                  disabled={busy}
+                >
+                  {response.data ? "Regenerate" : "Generate suggested response"}
+                </Button>
+              )}
+            </div>
+            {response.data ? (
+              <div className="mt-3">
+                <p className="whitespace-pre-wrap rounded border border-border bg-muted/40 p-3 text-sm">
+                  {response.data.suggested_response_text}
+                </p>
+                <div className="mt-2 flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(response.data!.suggested_response_text);
+                      toast.success("Copied — paste it to affected users");
+                    }}
+                  >
+                    <Clipboard className="h-4 w-4" aria-hidden /> Copy
+                  </Button>
+                  <span className="text-xs text-muted-foreground">
+                    written {timeAgo(response.data.created_at)}
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <p className="mt-3 text-sm text-muted-foreground">
+                No agreed reply yet. Generate one once the team knows what's happening.
+              </p>
+            )}
+          </Card>
+        </div>
+
+        <aside className="space-y-4">
+          <Card className="p-4">
+            <div className="flex items-center gap-2">
+              <Siren className="h-4 w-4 text-sev-high" aria-hidden />
+              <h2 className="text-sm font-semibold">Escalation</h2>
+            </div>
+            <p className="mt-2 text-sm">
+              <span className="text-lg font-semibold">{(votes.data ?? []).length}</span> of {onlineCount}{" "}
+              online specialists think this needs engineering now.
+            </p>
+            {!readOnly && (
+              <Button
+                className="mt-3 w-full"
+                variant={myVote ? "secondary" : "default"}
+                onClick={onVote}
+                disabled={busy || myVote}
+              >
+                {myVote ? "You flagged this" : "Flag for engineering"}
+              </Button>
+            )}
+            {packet.data && (
+              <div className="mt-4 rounded border border-sev-critical/50 bg-sev-critical/10 p-3">
+                <p className="flex items-center gap-1.5 text-xs font-semibold text-sev-critical">
+                  <Siren className="h-3.5 w-3.5" aria-hidden /> Escalation packet ·{" "}
+                  {packet.data.status}
+                </p>
+                <pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap text-xs text-foreground">
+                  {packet.data.summary_text}
+                </pre>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="mt-1"
+                  onClick={() => {
+                    void navigator.clipboard.writeText(packet.data!.summary_text);
+                    toast.success("Packet copied");
+                  }}
+                >
+                  <Clipboard className="h-4 w-4" aria-hidden /> Copy packet
+                </Button>
+              </div>
+            )}
+          </Card>
+
+          <TeamPanel presentIds={present.map((p) => p.id)} title="In this room" viewingLabel="viewing" />
+        </aside>
+      </div>
+    </main>
+  );
+}

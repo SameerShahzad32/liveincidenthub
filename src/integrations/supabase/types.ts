@@ -1,0 +1,425 @@
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "14.5"
+  }
+  public: {
+    Tables: {
+      escalation_packets: {
+        Row: {
+          example_ticket_ids: string[]
+          generated_at: string
+          id: string
+          incident_id: string
+          status: string
+          summary_text: string
+        }
+        Insert: {
+          example_ticket_ids?: string[]
+          generated_at?: string
+          id?: string
+          incident_id: string
+          status?: string
+          summary_text: string
+        }
+        Update: {
+          example_ticket_ids?: string[]
+          generated_at?: string
+          id?: string
+          incident_id?: string
+          status?: string
+          summary_text?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "escalation_packets_incident_id_fkey"
+            columns: ["incident_id"]
+            isOneToOne: false
+            referencedRelation: "incidents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      escalation_votes: {
+        Row: {
+          id: string
+          incident_id: string
+          specialist_id: string
+          voted_at: string
+        }
+        Insert: {
+          id?: string
+          incident_id: string
+          specialist_id: string
+          voted_at?: string
+        }
+        Update: {
+          id?: string
+          incident_id?: string
+          specialist_id?: string
+          voted_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "escalation_votes_incident_id_fkey"
+            columns: ["incident_id"]
+            isOneToOne: false
+            referencedRelation: "incidents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "escalation_votes_specialist_id_fkey"
+            columns: ["specialist_id"]
+            isOneToOne: false
+            referencedRelation: "specialists"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      incident_notes: {
+        Row: {
+          content: string
+          created_at: string
+          id: string
+          incident_id: string
+          specialist_id: string | null
+        }
+        Insert: {
+          content: string
+          created_at?: string
+          id?: string
+          incident_id: string
+          specialist_id?: string | null
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          id?: string
+          incident_id?: string
+          specialist_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incident_notes_incident_id_fkey"
+            columns: ["incident_id"]
+            isOneToOne: false
+            referencedRelation: "incidents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "incident_notes_specialist_id_fkey"
+            columns: ["specialist_id"]
+            isOneToOne: false
+            referencedRelation: "specialists"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      incident_responses: {
+        Row: {
+          created_at: string
+          id: string
+          incident_id: string
+          is_active: boolean
+          suggested_response_text: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          incident_id: string
+          is_active?: boolean
+          suggested_response_text: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          incident_id?: string
+          is_active?: boolean
+          suggested_response_text?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incident_responses_incident_id_fkey"
+            columns: ["incident_id"]
+            isOneToOne: false
+            referencedRelation: "incidents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      incidents: {
+        Row: {
+          affected_area: string
+          category: string
+          created_at: string
+          id: string
+          resolved_at: string | null
+          severity: string
+          status: string
+          ticket_count: number
+          title: string
+        }
+        Insert: {
+          affected_area?: string
+          category?: string
+          created_at?: string
+          id?: string
+          resolved_at?: string | null
+          severity?: string
+          status?: string
+          ticket_count?: number
+          title: string
+        }
+        Update: {
+          affected_area?: string
+          category?: string
+          created_at?: string
+          id?: string
+          resolved_at?: string | null
+          severity?: string
+          status?: string
+          ticket_count?: number
+          title?: string
+        }
+        Relationships: []
+      }
+      specialists: {
+        Row: {
+          avatar_color: string
+          created_at: string
+          current_shift_region: string
+          id: string
+          is_online: boolean
+          name: string
+        }
+        Insert: {
+          avatar_color?: string
+          created_at?: string
+          current_shift_region?: string
+          id?: string
+          is_online?: boolean
+          name: string
+        }
+        Update: {
+          avatar_color?: string
+          created_at?: string
+          current_shift_region?: string
+          id?: string
+          is_online?: boolean
+          name?: string
+        }
+        Relationships: []
+      }
+      stream_lock: {
+        Row: {
+          heartbeat_at: string
+          holder: string
+          id: string
+        }
+        Insert: {
+          heartbeat_at?: string
+          holder: string
+          id: string
+        }
+        Update: {
+          heartbeat_at?: string
+          holder?: string
+          id?: string
+        }
+        Relationships: []
+      }
+      tickets: {
+        Row: {
+          added_by_specialist_id: string | null
+          body_text: string
+          category: string
+          id: string
+          incident_id: string | null
+          subject: string
+          submitted_at: string
+          user_email: string
+        }
+        Insert: {
+          added_by_specialist_id?: string | null
+          body_text: string
+          category?: string
+          id?: string
+          incident_id?: string | null
+          subject: string
+          submitted_at?: string
+          user_email: string
+        }
+        Update: {
+          added_by_specialist_id?: string | null
+          body_text?: string
+          category?: string
+          id?: string
+          incident_id?: string | null
+          subject?: string
+          submitted_at?: string
+          user_email?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tickets_added_by_specialist_id_fkey"
+            columns: ["added_by_specialist_id"]
+            isOneToOne: false
+            referencedRelation: "specialists"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "tickets_incident_id_fkey"
+            columns: ["incident_id"]
+            isOneToOne: false
+            referencedRelation: "incidents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      [_ in never]: never
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+}
+
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R
+      }
+      ? R
+      : never
+    : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I
+      }
+      ? I
+      : never
+    : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U
+      }
+      ? U
+      : never
+    : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never) = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never) = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never
+
+export const Constants = {
+  public: {
+    Enums: {},
+  },
+} as const

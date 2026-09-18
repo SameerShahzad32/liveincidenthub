@@ -8,9 +8,13 @@ import {
   Scripts,
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
+import { Radio } from "lucide-react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { IdentityProvider, useIdentity } from "@/lib/identity";
+import { SpecialistGate } from "@/components/specialist-gate";
+import { Toaster } from "@/components/ui/sonner";
 
 function NotFoundComponent() {
   return (
@@ -77,14 +81,19 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Lovable App" },
-      { name: "description", content: "Lovable Generated Project" },
-      { name: "author", content: "Lovable" },
-      { property: "og:title", content: "Lovable App" },
-      { property: "og:description", content: "Lovable Generated Project" },
+      { title: "The Live Monitoring Room" },
+      {
+        name: "description",
+        content: "Shared, real-time incident coordination for product support teams.",
+      },
+      { name: "author", content: "Product Experience" },
+      { property: "og:title", content: "The Live Monitoring Room" },
+      {
+        property: "og:description",
+        content: "Shared, real-time incident coordination for product support teams.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:site", content: "@Lovable" },
     ],
     links: [
       {
@@ -102,7 +111,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className="dark">
       <head>
         <HeadContent />
       </head>
@@ -114,13 +123,53 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
+function SiteHeader() {
+  const { me } = useIdentity();
+  return (
+    <header className="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur">
+      <div className="mx-auto flex h-14 max-w-[1400px] items-center gap-6 px-4">
+        <Link to="/" className="flex items-center gap-2">
+          <Radio className="h-4 w-4 text-primary" aria-hidden />
+          <span className="text-sm font-semibold tracking-tight">The Live Monitoring Room</span>
+        </Link>
+        <nav className="flex items-center gap-4 text-sm text-muted-foreground">
+          <Link to="/" activeOptions={{ exact: true }} activeProps={{ className: "text-foreground font-medium" }}>
+            Live feed
+          </Link>
+          <Link to="/archive" activeProps={{ className: "text-foreground font-medium" }}>
+            Archive
+          </Link>
+        </nav>
+        {me && (
+          <div className="ml-auto flex items-center gap-2 text-sm">
+            <span className="text-muted-foreground">On shift:</span>
+            <span
+              className="flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold text-background"
+              style={{ backgroundColor: me.avatar_color }}
+            >
+              {me.name.charAt(0)}
+            </span>
+            <span>{me.name}</span>
+          </div>
+        )}
+      </div>
+    </header>
+  );
+}
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
 
   return (
     <QueryClientProvider client={queryClient}>
-      {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-      <Outlet />
+      <IdentityProvider>
+        <SpecialistGate>
+          <SiteHeader />
+          {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
+          <Outlet />
+        </SpecialistGate>
+      </IdentityProvider>
+      <Toaster />
     </QueryClientProvider>
   );
 }

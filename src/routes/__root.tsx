@@ -124,7 +124,7 @@ function RootShell({ children }: { children: ReactNode }) {
 }
 
 function SiteHeader() {
-  const { me } = useIdentity();
+  const { me, specialists, onlineIds, setMe, signOut } = useIdentity();
   return (
     <header className="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-[1400px] items-center gap-6 px-4">
@@ -142,14 +142,46 @@ function SiteHeader() {
         </nav>
         {me && (
           <div className="ml-auto flex items-center gap-2 text-sm">
-            <span className="text-muted-foreground">On shift:</span>
-            <span
-              className="flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold text-background"
-              style={{ backgroundColor: me.avatar_color }}
-            >
-              {me.name.charAt(0)}
-            </span>
-            <span>{me.name}</span>
+            <span className="hidden text-muted-foreground sm:inline">On shift:</span>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="secondary" size="sm" className="gap-2">
+                  <span
+                    className="flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold text-background"
+                    style={{ backgroundColor: me.avatar_color }}
+                  >
+                    {me.name.charAt(0)}
+                  </span>
+                  <span>{me.name}</span>
+                  <ChevronDown className="h-3.5 w-3.5 opacity-70" aria-hidden />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-60">
+                <DropdownMenuLabel>Switch user</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {specialists.map((s) => (
+                  <DropdownMenuItem
+                    key={s.id}
+                    onSelect={() => setMe(s.id)}
+                    className="gap-2"
+                  >
+                    <span
+                      className="flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold text-background"
+                      style={{ backgroundColor: s.avatar_color }}
+                    >
+                      {s.name.charAt(0)}
+                    </span>
+                    <span className="truncate">{s.name}</span>
+                    {onlineIds.includes(s.id) && (
+                      <span className="ml-auto h-2 w-2 rounded-full bg-emerald-500" aria-label="Online" />
+                    )}
+                    {s.id === me.id && <Check className="ml-auto h-3.5 w-3.5" aria-hidden />}
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => signOut()}>Leave the room</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         )}
       </div>

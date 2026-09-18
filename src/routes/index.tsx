@@ -4,7 +4,6 @@ import { AlertTriangle, ArrowRight, Inbox, Radio, Search, ShieldAlert } from "lu
 import { supabase } from "@/integrations/supabase/client";
 import { useIdentity } from "@/lib/identity";
 import { useLiveTables, useFreshIds } from "@/hooks/use-live";
-import { usePresence } from "@/hooks/use-presence";
 import { useTicketStream } from "@/hooks/use-ticket-stream";
 import { TeamPanel } from "@/components/team-panel";
 import { CategoryTag, SeverityBadge, StatusBadge, timeAgo } from "@/components/status";
@@ -62,7 +61,6 @@ function LiveFeed() {
   const queryClient = useQueryClient();
   useTicketStream(true);
   useLiveTables(["tickets", "incidents"], [["tickets", "feed"], ["incidents", "active"]]);
-  const present = usePresence("room:global", me?.id ?? null, me?.name);
   const history = useIncidentHistoryStats();
 
   const tickets = useQuery({
@@ -233,7 +231,7 @@ function LiveFeed() {
         </div>
 
         <aside className="space-y-4">
-          <TeamPanel presentIds={present.map((p) => p.id)} viewingLabel="watching now" />
+          <TeamPanel />
           <SlackPanel />
           <Card className="p-4 text-xs text-muted-foreground">
             <p className="font-medium text-foreground">Demo traffic is running</p>

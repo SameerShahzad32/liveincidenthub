@@ -14,10 +14,10 @@ export function usePresence(room: string, specialistId: string | null, name?: st
     channel
       .on("presence", { event: "sync" }, () => {
         const state = channel.presenceState<{ id: string; name: string }>();
-        const people = Object.values(state)
-          .map((entries) => entries[0])
-          .filter(Boolean)
-          .map((entry) => ({ id: entry!.id, name: entry!.name }));
+        const people = Object.values(state).flatMap((entries) => {
+          const entry = entries[0];
+          return entry ? [{ id: entry.id, name: entry.name }] : [];
+        });
         setPresent(people);
       })
       .subscribe((status) => {

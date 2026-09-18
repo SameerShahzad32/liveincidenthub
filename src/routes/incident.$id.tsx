@@ -11,6 +11,7 @@ import {
   Send,
   Siren,
   Sparkles,
+  SquareKanban,
   Ticket as TicketIcon,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -23,9 +24,15 @@ import { CategoryTag, SeverityBadge, StatusBadge, duration, timeAgo } from "@/co
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
-import { castEscalationVote, generateSuggestedResponse } from "@/lib/monitoring.functions";
+import {
+  castEscalationVote,
+  generateLinearTicketDraft,
+  generateSuggestedResponse,
+} from "@/lib/monitoring.functions";
 
 export const Route = createFileRoute("/incident/$id")({
   head: () => ({

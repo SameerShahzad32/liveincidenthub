@@ -266,7 +266,7 @@ function IncidentRoom() {
   }
 
   const data = incident.data;
-  const readOnly = data.status === "resolved";
+  const readOnly = data.status === "resolved" || data.status === "closed";
   const onlineCount = Math.max(
     1,
     new Set([...specialists.filter((s) => s.is_online).map((s) => s.id), ...present.map((p) => p.id)]).size,
@@ -377,18 +377,17 @@ function IncidentRoom() {
     }
   };
 
-  const setStatus = async (status: "confirmed" | "resolved") => {
-    const patch =
-      status === "resolved"
-        ? { status, resolved_at: new Date().toISOString() }
-        : { status, resolved_at: null };
-    const { error } = await supabase.from("incidents").update(patch).eq("id", id);
-    if (error) {
-      toast.error("Could not update the incident.");
-      return;
+  const onSetSeverity = async (level: string) => {
+    setBusy(true);
+    try {
+      await changeSeverity({ data: { incidentId: id, severity: level, specialistId: me?.id ?? null } });
+      refresh([["incident", id], ["incident-severity-log", id], ["incidents", "active"]]);
+      toast.success(`Severity set to ${level}`);
+    } catch {
+      toast.error("Could not change the severity.");
+    } finally {
+      setBusy(false);
     }
-    refresh([["incident", id], ["incidents", "active"], ["incidents", "archive"]]);
-    toast.success(status === "resolved" ? "Incident resolved and archived" : "Incident confirmed");
   };
 
   return (

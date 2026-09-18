@@ -557,6 +557,108 @@ function IncidentRoom() {
               </p>
             )}
           </Card>
+
+          <Card className="p-4">
+            <div className="flex items-center gap-2">
+              <SquareKanban className="h-4 w-4 text-primary" aria-hidden />
+              <h2 className="text-sm font-semibold">Linear ticket draft</h2>
+              {!readOnly && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="ml-auto"
+                  onClick={onGenerateDraft}
+                  disabled={busy}
+                >
+                  {fields ? "Regenerate" : "Generate Linear Ticket"}
+                </Button>
+              )}
+            </div>
+
+            {!fields ? (
+              <p className="mt-3 text-sm text-muted-foreground">
+                No engineering ticket drafted yet. Generate one to pre-fill it from this incident's
+                tickets and notes, then edit anything before copying it into Linear.
+              </p>
+            ) : (
+              <div className="mt-4 space-y-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="ltd-title">{LINEAR_LABELS.title}</Label>
+                  <Input
+                    id="ltd-title"
+                    value={fields.title}
+                    disabled={readOnly}
+                    onChange={(event) => updateField("title", event.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="ltd-description">{LINEAR_LABELS.description}</Label>
+                  <Textarea
+                    id="ltd-description"
+                    rows={5}
+                    value={fields.description}
+                    disabled={readOnly}
+                    onChange={(event) => updateField("description", event.target.value)}
+                  />
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="ltd-users">{LINEAR_LABELS.users_impacted_count}</Label>
+                    <Input
+                      id="ltd-users"
+                      type="number"
+                      min={0}
+                      value={fields.users_impacted_count}
+                      disabled={readOnly}
+                      onChange={(event) => updateField("users_impacted_count", event.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="ltd-severity">{LINEAR_LABELS.severity}</Label>
+                    <Input
+                      id="ltd-severity"
+                      value={fields.severity}
+                      disabled={readOnly}
+                      onChange={(event) => updateField("severity", event.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="ltd-steps">{LINEAR_LABELS.steps_to_reproduce}</Label>
+                  <Textarea
+                    id="ltd-steps"
+                    rows={5}
+                    value={fields.steps_to_reproduce}
+                    disabled={readOnly}
+                    onChange={(event) => updateField("steps_to_reproduce", event.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="ltd-cause">{LINEAR_LABELS.likely_cause}</Label>
+                  <Textarea
+                    id="ltd-cause"
+                    rows={3}
+                    value={fields.likely_cause}
+                    disabled={readOnly}
+                    placeholder="Nothing in the notes suggests a cause yet — fill this in if you have a theory."
+                    onChange={(event) => updateField("likely_cause", event.target.value)}
+                  />
+                </div>
+
+                <div className="flex items-center gap-3 pt-1">
+                  <Button size="sm" onClick={copyForLinear}>
+                    <Clipboard className="h-4 w-4" aria-hidden />
+                    {copied ? "Copied!" : "Copy formatted for Linear"}
+                  </Button>
+                  {!readOnly && saveState !== "idle" && (
+                    <span className="text-xs text-muted-foreground">
+                      {saveState === "saving" ? "Saving…" : "Saved"}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+          </Card>
         </div>
 
         <aside className="space-y-4">

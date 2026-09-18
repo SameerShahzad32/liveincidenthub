@@ -134,6 +134,7 @@ function IncidentRoom() {
       ["incident-votes", id],
       ["incident-packet", id],
       ["linear-draft", id],
+      ["email-draft", id],
       ["incident-severity-log", id],
     ],
   );

@@ -228,6 +228,134 @@ export const generateSuggestedResponse = createServerFn({ method: "POST" })
     return { id: inserted.id, text };
   });
 
+const CAUSE_HINTS = [
+  "because",
+  "caused by",
+  "root cause",
+  "looks like",
+  "started after",
+  "deploy",
+  "regression",
+  "rollout",
+  "config change",
+];
+
+/** Finds the common phrasing across ticket bodies and turns it into numbered steps. */
+function deriveSteps(bodies: string[], label: string, area: string): string {
+  const stop = new Set([
+    "the","and","for","that","this","with","from","have","has","was","are","but","not","you","your","our","its",
+    "when","then","get","got","i'm","im","it's","its","they","there","been","just","still","after","about","into",
+    "we","a","an","of","to","in","on","is","it","my","me","at","as","be","do","does","did","can","cant","won't",
+  ]);
+  const freq = new Map<string, number>();
+  for (const body of bodies) {
+    const seen = new Set(
+      body
+        .toLowerCase()
+        .replace(/[^a-z0-9'\s]/g, " ")
+        .split(/\s+/)
+        .filter((w) => w.length > 3 && !stop.has(w)),
+    );
+    for (const word of seen) freq.set(word, (freq.get(word) ?? 0) + 1);
+  }
+  const common = [...freq.entries()]
+    .filter(([, n]) => n >= Math.max(2, Math.ceil(bodies.length * 0.4)))
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6)
+    .map(([w]) => w);
+
+  const firstAction =
+    bodies
+      .map((b) => b.split(/(?<=[.!?])\s/)[0]?.trim())
+      .filter((s): s is string => Boolean(s && s.length > 15))
+      .sort((a, b) => a.length - b.length)[0] ?? "";
+
+  const steps = [
+    `1. Open the ${area} area of the product as an affected customer.`,
+    `2. ${firstAction ? firstAction.replace(/^i\s/i, "The user ") : `Trigger the ${label.toLowerCase()} flow the customers describe.`}`,
+    common.length
+      ? `3. Observe the failure customers keep reporting — recurring wording across reports: ${common.join(", ")}.`
+      : "3. Observe the failure the customers keep reporting.",
+    `4. Repeat: ${bodies.length} separate customers hit the same result, so it reproduces consistently rather than one-off.`,
+  ];
+  return steps.join("\n");
+}
+
+/**
+ * Builds an editable engineering ticket draft from the incident, its notes and
+ * its linked tickets. Templated today, one call so it can become an AI call later.
+ */
+export const generateLinearTicketDraft = createServerFn({ method: "POST" })
+  .inputValidator((input: { incidentId: string }) => input)
+  .handler(async ({ data }) => {
+    const supabase = serverClient();
+
+    const { data: incident } = await supabase
+      .from("incidents")
+      .select("id, title, category, affected_area, severity, ticket_count, created_at")
+      .eq("id", data.incidentId)
+      .single();
+    if (!incident) throw new Error("Incident not found");
+
+    const { data: tickets } = await supabase
+      .from("tickets")
+      .select("user_email, body_text, subject")
+      .eq("incident_id", data.incidentId);
+
+    const { data: notes } = await supabase
+      .from("incident_notes")
+      .select("content, created_at")
+      .eq("incident_id", data.incidentId)
+      .order("created_at", { ascending: true });
+
+    const rows = tickets ?? [];
+    const noteRows = notes ?? [];
+    const label = CATEGORY_LABELS[incident.category as Category] ?? incident.category;
+    const usersImpacted = new Set(rows.map((t) => t.user_email)).size;
+
+    const title = `${label}: ${incident.title.replace(/^Possible incident:\s*/i, "")}`.slice(0, 160);
+
+    const noteSummary = noteRows
+      .slice(-3)
+      .map((n) => `- ${n.content}`)
+      .join("\n");
+    const description = [
+      `${usersImpacted} customers have reported ${label.toLowerCase()} problems affecting ${incident.affected_area}.`,
+      `${rows.length} support tickets are linked to this incident, opened since ${new Date(incident.created_at).toUTCString()}.`,
+      noteSummary ? `\nWhat support knows so far:\n${noteSummary}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    const steps = rows.length
+      ? deriveSteps(rows.map((t) => t.body_text), label, incident.affected_area)
+      : "";
+
+    const causeNote = [...noteRows]
+      .reverse()
+      .map((n) => n.content)
+      .find((content) => CAUSE_HINTS.some((hint) => content.toLowerCase().includes(hint)));
+
+    const draft = {
+      incident_id: data.incidentId,
+      title,
+      description,
+      users_impacted_count: usersImpacted,
+      steps_to_reproduce: steps,
+      likely_cause: causeNote ?? "",
+      severity: incident.severity,
+      updated_at: new Date().toISOString(),
+    };
+
+    const { data: saved, error } = await supabase
+      .from("linear_ticket_drafts")
+      .upsert(draft, { onConflict: "incident_id" })
+      .select("*")
+      .single();
+    if (error) throw error;
+    return saved;
+  });
+
 /** Records an escalation vote and generates a packet once the threshold is met. */
 export const castEscalationVote = createServerFn({ method: "POST" })
   .inputValidator((input: { incidentId: string; specialistId: string }) => input)

@@ -813,7 +813,7 @@ function IncidentRoom() {
                         ))}
                       </SelectContent>
                     </Select>
-                    <Button size="sm" onClick={onCreateIssue} disabled={creating || !teamId || readOnly}>
+                    <Button size="sm" onClick={onCreateIssue} disabled={creating || !teamId}>
                       <SquareKanban className="h-4 w-4" aria-hidden />
                       {creating ? "Creating…" : "Create issue in Linear"}
                     </Button>

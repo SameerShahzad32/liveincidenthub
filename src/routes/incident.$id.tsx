@@ -63,7 +63,15 @@ function IncidentRoom() {
 
   useTicketStream(true);
   useLiveTables(
-    ["incidents", "tickets", "incident_notes", "incident_responses", "escalation_votes", "escalation_packets"],
+    [
+      "incidents",
+      "tickets",
+      "incident_notes",
+      "incident_responses",
+      "escalation_votes",
+      "escalation_packets",
+      "linear_ticket_drafts",
+    ],
     [
       ["incident", id],
       ["incident-tickets", id],
@@ -71,6 +79,7 @@ function IncidentRoom() {
       ["incident-response", id],
       ["incident-votes", id],
       ["incident-packet", id],
+      ["linear-draft", id],
     ],
   );
   const present = usePresence(`room:incident:${id}`, me?.id ?? null, me?.name);

@@ -272,7 +272,14 @@ function deriveSteps(bodies: string[], label: string, area: string): string {
 
   const steps = [
     `1. Open the ${area} area of the product as an affected customer.`,
-    `2. ${firstAction ? firstAction.replace(/^i\s/i, "The user ") : `Trigger the ${label.toLowerCase()} flow the customers describe.`}`,
+    `2. ${
+      firstAction
+        ? `Reproduce the shared pattern — customers describe it as: “${firstAction
+            .replace(/\bI\b/g, "the customer")
+            .replace(/\bmy\b/gi, "their")
+            .replace(/\bme\b/gi, "them")}”.`
+        : `Trigger the ${label.toLowerCase()} flow the customers describe.`
+    }`,
     common.length
       ? `3. Observe the failure customers keep reporting — recurring wording across reports: ${common.join(", ")}.`
       : "3. Observe the failure the customers keep reporting.",

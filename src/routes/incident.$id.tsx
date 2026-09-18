@@ -54,6 +54,43 @@ export const Route = createFileRoute("/incident/$id")({
   component: IncidentRoom,
 });
 
+type LinearFields = {
+  title: string;
+  description: string;
+  users_impacted_count: string;
+  steps_to_reproduce: string;
+  likely_cause: string;
+  severity: string;
+};
+
+const LINEAR_LABELS: Record<keyof LinearFields, string> = {
+  title: "Title",
+  description: "Description",
+  users_impacted_count: "Users impacted",
+  steps_to_reproduce: "Steps to reproduce",
+  likely_cause: "Likely cause",
+  severity: "Severity",
+};
+
+function formatForLinear(fields: LinearFields): string {
+  return [
+    `Title: ${fields.title}`,
+    "",
+    "Description:",
+    fields.description,
+    "",
+    `Users impacted: ${fields.users_impacted_count}`,
+    "",
+    "Steps to reproduce:",
+    fields.steps_to_reproduce,
+    "",
+    "Likely cause:",
+    fields.likely_cause,
+    "",
+    `Severity: ${fields.severity}`,
+  ].join("\n");
+}
+
 function IncidentRoom() {
   const { id } = Route.useParams();
   const { me, specialists } = useIdentity();

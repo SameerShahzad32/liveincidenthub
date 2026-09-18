@@ -83,20 +83,109 @@ type IncidentRow = {
   slack_message_ts: string | null;
 };
 
-function incidentText(incident: IncidentRow, appUrl: string | null) {
-  const started = new Date(incident.created_at);
-  const minutes = Math.max(1, Math.round((Date.now() - started.getTime()) / 60000));
-  const age = minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
-  const lines = [
-    `${STATUS_ICON[incident.status] ?? incident.status}  *${incident.title}*`,
-    `${SEVERITY_ICON[incident.severity] ?? "•"} ${incident.severity} severity · ${incident.ticket_count} tickets · ${incident.affected_area} · open ${age}`,
-  ];
-  if (incident.status === "closed" && incident.closed_reason === "faded") {
-    lines.push("_Closed automatically — reports faded out._");
-  }
-  if (appUrl) lines.push(`<${appUrl}/incident/${incident.id}|Open the incident room>`);
-  return lines.join("\n");
+const STATUS_LABEL: Record<string, string> = {
+  forming: "Assessing",
+  confirmed: "Confirmed",
+  resolved: "Resolved",
+  closed: "Closed",
+};
+
+const STATUS_EMOJI: Record<string, string> = {
+  forming: "🔎",
+  confirmed: "🚨",
+  resolved: "✅",
+  closed: "⚪",
+};
+
+function ageLabel(from: string, to?: string | null) {
+  const start = new Date(from).getTime();
+  const end = to ? new Date(to).getTime() : Date.now();
+  const minutes = Math.max(1, Math.round((end - start) / 60000));
+  if (minutes < 60) return `${minutes}m`;
+  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 }
+
+function field(label: string, value: string) {
+  return { type: "mrkdwn", text: `*${label}*\n${value}` };
+}
+
+/** Fallback text used in notifications and by clients without Block Kit. */
+function incidentText(incident: IncidentRow) {
+  const status = STATUS_LABEL[incident.status] ?? incident.status;
+  return `${STATUS_EMOJI[incident.status] ?? "•"} ${status}: ${incident.title} — ${incident.severity} severity, ${incident.ticket_count} tickets`;
+}
+
+/** One self-contained Block Kit card per incident. */
+function incidentBlocks(incident: IncidentRow, appUrl: string | null) {
+  const status = STATUS_LABEL[incident.status] ?? incident.status;
+  const live = incident.status === "forming" || incident.status === "confirmed";
+  const duration = live
+    ? `open ${ageLabel(incident.created_at)}`
+    : `lasted ${ageLabel(incident.created_at, incident.resolved_at)}`;
+
+  const blocks: Record<string, unknown>[] = [
+    {
+      type: "header",
+      text: {
+        type: "plain_text",
+        emoji: true,
+        text: `${STATUS_EMOJI[incident.status] ?? "•"} ${incident.title}`.slice(0, 150),
+      },
+    },
+    {
+      type: "section",
+      fields: [
+        field("Status", status),
+        field(
+          "Severity",
+          `${SEVERITY_ICON[incident.severity] ?? "•"} ${incident.severity.toUpperCase()}`,
+        ),
+        field("Tickets", `${incident.ticket_count}`),
+        field("Affected area", incident.affected_area),
+        field("Started", `<!date^${Math.floor(new Date(incident.created_at).getTime() / 1000)}^{time} {date_short}|${incident.created_at}>`),
+        field(live ? "Duration" : "Total time", duration),
+      ],
+    },
+  ];
+
+  if (incident.status === "closed" && incident.closed_reason === "faded") {
+    blocks.push({
+      type: "context",
+      elements: [
+        { type: "mrkdwn", text: "_Closed automatically — incoming reports faded out._" },
+      ],
+    });
+  }
+
+  if (appUrl) {
+    blocks.push({
+      type: "actions",
+      elements: [
+        {
+          type: "button",
+          style: incident.status === "confirmed" ? "danger" : "primary",
+          text: { type: "plain_text", emoji: true, text: "Open incident room" },
+          url: `${appUrl}/incident/${incident.id}`,
+        },
+      ],
+    });
+  }
+
+  blocks.push({
+    type: "context",
+    elements: [
+      {
+        type: "mrkdwn",
+        text: `Live Monitoring Room · incident \`${incident.id.slice(0, 8)}\` · updated <!date^${Math.floor(Date.now() / 1000)}^{time}|just now>`,
+      },
+    ],
+  });
+
+  blocks.push({ type: "divider" });
+
+  return blocks;
+}
+
 
 /**
  * Posts every incident to the configured Slack channel, editing the existing

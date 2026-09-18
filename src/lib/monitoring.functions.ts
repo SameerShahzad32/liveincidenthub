@@ -4,6 +4,7 @@ import {
   CATEGORY_AREAS,
   CATEGORY_LABELS,
   CLUSTER_POOL,
+  INCIDENT_CATEGORIES,
   NOISE_POOL,
   SENDER_POOL,
   type Category,
@@ -79,7 +80,9 @@ async function detectIncidents(supabase: SupabaseClient) {
   let touched: string | null = null;
 
   for (const [category, ticketIds] of byCategory) {
-    if (category === "other") continue;
+    // Only outage-style categories can group into an incident. Everyday
+    // traffic (billing, how-to, feature requests, ...) always stays loose.
+    if (!INCIDENT_CATEGORIES.includes(category)) continue;
     const { data: open } = await supabase
       .from("incidents")
       .select("id, ticket_count, status, severity_locked")
@@ -290,12 +293,26 @@ export const streamTick = createServerFn({ method: "POST" })
       return { claimed: false, ticket: null };
     }
 
-    // ~55% of traffic belongs to a cluster so an incident forms during a demo.
+    // Traffic mix: most tickets are ordinary, varied day-to-day questions that
+    // never join an incident. Outage-style reports arrive in bursts instead of
+    // a steady trickle, so a cluster still forms visibly during a demo.
     const clusterKeys = Object.keys(CLUSTER_POOL);
-    const useCluster = Math.random() < 0.55;
-    const item = useCluster
-      ? pick(CLUSTER_POOL[pick(clusterKeys)]!)
-      : pick(NOISE_POOL);
+    const { data: openIncidents } = await supabase
+      .from("incidents")
+      .select("category")
+      .in("status", ["forming", "confirmed"]);
+    const activeCategories = (openIncidents ?? [])
+      .map((row) => row.category as string)
+      .filter((category) => clusterKeys.includes(category));
+
+    // Feed an ongoing burst harder; otherwise a cluster starts only now and then.
+    const clusterChance = activeCategories.length > 0 ? 0.45 : 0.2;
+    const useCluster = Math.random() < clusterChance;
+    const burstCategory =
+      activeCategories.length > 0 && Math.random() < 0.8
+        ? pick(activeCategories)
+        : pick(clusterKeys);
+    const item = useCluster ? pick(CLUSTER_POOL[burstCategory]!) : pick(NOISE_POOL);
 
     const { data: ticket } = await supabase
       .from("tickets")

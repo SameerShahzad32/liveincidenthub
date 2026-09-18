@@ -231,6 +231,31 @@ function LiveFeed() {
                 </li>
               ))}
             </ul>
+            {totalPages > 1 && (
+              <div className="flex items-center gap-2 border-t border-border px-4 py-2.5">
+                <span className="text-xs text-muted-foreground">
+                  Page {page} of {totalPages}
+                </span>
+                <div className="ml-auto flex gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={page === 1}
+                    onClick={() => setPage((current) => Math.max(1, current - 1))}
+                  >
+                    Newer
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={page >= totalPages}
+                    onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
+                  >
+                    Older
+                  </Button>
+                </div>
+              </div>
+            )}
           </Card>
         </div>
 

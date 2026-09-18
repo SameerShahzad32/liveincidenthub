@@ -1,0 +1,306 @@
+import { createServerFn } from "@tanstack/react-start";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import {
+  CATEGORY_AREAS,
+  CATEGORY_LABELS,
+  CLUSTER_POOL,
+  NOISE_POOL,
+  SENDER_POOL,
+  type Category,
+} from "./ticket-pool";
+
+const DETECTION_WINDOW_MINUTES = 15;
+const DETECTION_THRESHOLD = 3;
+const ESCALATION_THRESHOLD = 3;
+const LOCK_ID = "ticket_stream";
+const LOCK_STALE_SECONDS = 25;
+
+function serverClient(): SupabaseClient {
+  const url = process.env["SUPABASE_URL"]!;
+  const key = process.env["SUPABASE_PUBLISHABLE_KEY"]!;
+  return createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: {
+      fetch: (input, init) => {
+        const headers = new Headers(init?.headers);
+        if (key.startsWith("sb_") && headers.get("Authorization") === `Bearer ${key}`) {
+          headers.delete("Authorization");
+        }
+        headers.set("apikey", key);
+        return fetch(input, { ...init, headers });
+      },
+    },
+  });
+}
+
+function pick<T>(items: T[]): T {
+  return items[Math.floor(Math.random() * items.length)]!;
+}
+
+function severityFor(count: number): string {
+  if (count >= 12) return "critical";
+  if (count >= 7) return "high";
+  if (count >= 4) return "medium";
+  return "low";
+}
+
+/** Groups recent unassigned tickets and creates/extends incidents. */
+async function detectIncidents(supabase: SupabaseClient) {
+  const since = new Date(Date.now() - DETECTION_WINDOW_MINUTES * 60_000).toISOString();
+
+  const { data: loose } = await supabase
+    .from("tickets")
+    .select("id, category, submitted_at")
+    .is("incident_id", null)
+    .gte("submitted_at", since)
+    .order("submitted_at", { ascending: true });
+
+  if (!loose || loose.length === 0) return null;
+
+  const byCategory = new Map<string, string[]>();
+  for (const ticket of loose) {
+    const list = byCategory.get(ticket.category) ?? [];
+    list.push(ticket.id);
+    byCategory.set(ticket.category, list);
+  }
+
+  let touched: string | null = null;
+
+  for (const [category, ticketIds] of byCategory) {
+    const { data: open } = await supabase
+      .from("incidents")
+      .select("id, ticket_count, status")
+      .eq("category", category)
+      .in("status", ["forming", "confirmed"])
+      .order("created_at", { ascending: false })
+      .limit(1);
+
+    let incidentId = open?.[0]?.id as string | undefined;
+
+    if (!incidentId) {
+      if (ticketIds.length < DETECTION_THRESHOLD) continue;
+      const label = CATEGORY_LABELS[category as Category] ?? category;
+      const { data: created } = await supabase
+        .from("incidents")
+        .insert({
+          title: `Possible incident: ${label} reports spiking`,
+          status: "forming",
+          severity: severityFor(ticketIds.length),
+          affected_area: CATEGORY_AREAS[category as Category] ?? "General",
+          category,
+          ticket_count: 0,
+        })
+        .select("id")
+        .single();
+      if (!created) continue;
+      incidentId = created.id as string;
+      await supabase.from("incident_notes").insert({
+        incident_id: incidentId,
+        content: `Auto-detected: ${ticketIds.length} ${label.toLowerCase()} tickets arrived within ${DETECTION_WINDOW_MINUTES} minutes.`,
+      });
+    }
+
+    await supabase.from("tickets").update({ incident_id: incidentId }).in("id", ticketIds);
+
+    const { count } = await supabase
+      .from("tickets")
+      .select("id", { count: "exact", head: true })
+      .eq("incident_id", incidentId);
+
+    const total = count ?? ticketIds.length;
+    await supabase
+      .from("incidents")
+      .update({ ticket_count: total, severity: severityFor(total) })
+      .eq("id", incidentId);
+
+    touched = incidentId;
+  }
+
+  return touched;
+}
+
+/**
+ * Claims the stream lock and, if held, inserts one simulated ticket and
+ * re-runs incident detection. Only one browser tab ever wins the lock.
+ */
+export const streamTick = createServerFn({ method: "POST" })
+  .inputValidator((input: { holder: string }) => input)
+  .handler(async ({ data }) => {
+    const supabase = serverClient();
+    const staleBefore = new Date(Date.now() - LOCK_STALE_SECONDS * 1000).toISOString();
+
+    const { data: lock } = await supabase
+      .from("stream_lock")
+      .select("holder, heartbeat_at")
+      .eq("id", LOCK_ID)
+      .maybeSingle();
+
+    if (!lock) {
+      const { error } = await supabase
+        .from("stream_lock")
+        .insert({ id: LOCK_ID, holder: data.holder, heartbeat_at: new Date().toISOString() });
+      if (error) return { claimed: false, ticket: null };
+    } else if (lock.holder === data.holder || lock.heartbeat_at < staleBefore) {
+      await supabase
+        .from("stream_lock")
+        .update({ holder: data.holder, heartbeat_at: new Date().toISOString() })
+        .eq("id", LOCK_ID)
+        .or(`holder.eq.${data.holder},heartbeat_at.lt.${staleBefore}`);
+    } else {
+      return { claimed: false, ticket: null };
+    }
+
+    // ~55% of traffic belongs to a cluster so an incident forms during a demo.
+    const clusterKeys = Object.keys(CLUSTER_POOL);
+    const useCluster = Math.random() < 0.55;
+    const item = useCluster
+      ? pick(CLUSTER_POOL[pick(clusterKeys)]!)
+      : pick(NOISE_POOL);
+
+    const { data: ticket } = await supabase
+      .from("tickets")
+      .insert({
+        user_email: pick(SENDER_POOL),
+        subject: item.subject,
+        body_text: item.body,
+        category: item.category,
+      })
+      .select("id")
+      .single();
+
+    const incidentId = await detectIncidents(supabase);
+    return { claimed: true, ticket: ticket?.id ?? null, incidentId };
+  });
+
+/**
+ * Builds a customer-facing reply for an incident. Templated today; the shape
+ * is intentionally a single call so it can be swapped for a real model later.
+ */
+export const generateSuggestedResponse = createServerFn({ method: "POST" })
+  .inputValidator((input: { incidentId: string }) => input)
+  .handler(async ({ data }) => {
+    const supabase = serverClient();
+
+    const { data: incident } = await supabase
+      .from("incidents")
+      .select("id, title, category, affected_area, ticket_count, severity")
+      .eq("id", data.incidentId)
+      .single();
+    if (!incident) throw new Error("Incident not found");
+
+    const { data: notes } = await supabase
+      .from("incident_notes")
+      .select("content")
+      .eq("incident_id", data.incidentId)
+      .order("created_at", { ascending: false })
+      .limit(3);
+
+    const templates: Record<string, string> = {
+      domain_verification:
+        "Thanks for reaching out — you're not alone here. We're currently investigating an issue where custom domain verification stays on “pending” even when the DNS record is correct. You don't need to change anything on your side; we'll update you as soon as verification is processing normally again.",
+      chat_error:
+        "Thanks for the report — we're aware of an issue causing errors when sending chat messages and we're actively working on it. Your message content isn't lost. We'll let you know the moment sending is reliable again.",
+      cloud_outage:
+        "Thanks for flagging this. We're investigating a platform issue affecting project deploys and provisioning. Your project and data are safe — no action is needed from you. We'll follow up here with an update shortly.",
+      billing:
+        "Thanks for getting in touch. We're looking into a billing issue affecting a number of accounts. Nothing further is needed from you right now and we'll make sure any incorrect charges are corrected.",
+      other:
+        "Thanks for reporting this. We're seeing a cluster of similar reports and are investigating. We'll follow up here as soon as we know more.",
+    };
+
+    const base = templates[incident.category] ?? templates["other"]!;
+    const context = (notes ?? [])[0]?.content;
+    const text = context
+      ? `${base}\n\nCurrent status: ${context}`
+      : `${base}\n\nCurrent status: ${incident.ticket_count} reports received so far, affecting ${incident.affected_area}.`;
+
+    await supabase
+      .from("incident_responses")
+      .update({ is_active: false })
+      .eq("incident_id", data.incidentId);
+
+    const { data: inserted, error } = await supabase
+      .from("incident_responses")
+      .insert({ incident_id: data.incidentId, suggested_response_text: text, is_active: true })
+      .select("id")
+      .single();
+    if (error) throw error;
+    return { id: inserted.id, text };
+  });
+
+/** Records an escalation vote and generates a packet once the threshold is met. */
+export const castEscalationVote = createServerFn({ method: "POST" })
+  .inputValidator((input: { incidentId: string; specialistId: string }) => input)
+  .handler(async ({ data }) => {
+    const supabase = serverClient();
+
+    await supabase
+      .from("escalation_votes")
+      .upsert(
+        { incident_id: data.incidentId, specialist_id: data.specialistId },
+        { onConflict: "incident_id,specialist_id" },
+      );
+
+    const { count: votes } = await supabase
+      .from("escalation_votes")
+      .select("id", { count: "exact", head: true })
+      .eq("incident_id", data.incidentId);
+
+    if ((votes ?? 0) < ESCALATION_THRESHOLD) return { votes: votes ?? 0, packet: false };
+
+    const { count: existing } = await supabase
+      .from("escalation_packets")
+      .select("id", { count: "exact", head: true })
+      .eq("incident_id", data.incidentId);
+    if ((existing ?? 0) > 0) return { votes: votes ?? 0, packet: true };
+
+    const { data: incident } = await supabase
+      .from("incidents")
+      .select("title, category, severity, affected_area, ticket_count, created_at")
+      .eq("id", data.incidentId)
+      .single();
+
+    const { data: examples } = await supabase
+      .from("tickets")
+      .select("id, subject, user_email")
+      .eq("incident_id", data.incidentId)
+      .order("submitted_at", { ascending: false })
+      .limit(5);
+
+    const { data: notes } = await supabase
+      .from("incident_notes")
+      .select("content")
+      .eq("incident_id", data.incidentId)
+      .order("created_at", { ascending: true });
+
+    const minutes = incident
+      ? Math.max(1, Math.round((Date.now() - new Date(incident.created_at).getTime()) / 60000))
+      : 0;
+
+    const summary = [
+      `${incident?.title ?? "Incident"} — ${incident?.severity ?? "medium"} severity`,
+      `Area: ${incident?.affected_area ?? "unknown"} • ${incident?.ticket_count ?? 0} tickets in ${minutes} minutes`,
+      `${votes} specialists flagged this as needing engineering.`,
+      "",
+      "Team understanding:",
+      ...(notes ?? []).map((n) => `- ${n.content}`),
+      "",
+      "Example tickets:",
+      ...(examples ?? []).map((t) => `- ${t.subject} (${t.user_email})`),
+    ].join("\n");
+
+    await supabase.from("escalation_packets").insert({
+      incident_id: data.incidentId,
+      summary_text: summary,
+      example_ticket_ids: (examples ?? []).map((t) => t.id),
+      status: "draft",
+    });
+
+    await supabase
+      .from("incidents")
+      .update({ status: "confirmed" })
+      .eq("id", data.incidentId)
+      .eq("status", "forming");
+
+    return { votes: votes ?? 0, packet: true };
+  });

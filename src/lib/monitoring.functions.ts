@@ -46,6 +46,16 @@ function severityFor(count: number): string {
   return "low";
 }
 
+/** Mirrors incident state into Slack when a channel has been chosen. */
+async function mirrorToSlack(supabase: SupabaseClient, incidentId?: string) {
+  try {
+    const { syncIncidentsToSlack } = await import("./slack.server");
+    await syncIncidentsToSlack(supabase, incidentId ? { onlyIncidentId: incidentId } : {});
+  } catch (err) {
+    console.error("Slack mirror failed", err);
+  }
+}
+
 /** Groups recent unassigned tickets and creates/extends incidents. */
 async function detectIncidents(supabase: SupabaseClient) {
   const since = new Date(Date.now() - DETECTION_WINDOW_MINUTES * 60_000).toISOString();
@@ -212,6 +222,8 @@ export const setIncidentStatus = createServerFn({ method: "POST" })
       content: `Status change: ${wording}.`,
     });
 
+    await mirrorToSlack(supabase, data.incidentId);
+
     return { status: data.status };
   });
 
@@ -241,6 +253,8 @@ export const setIncidentSeverity = createServerFn({ method: "POST" })
       from_severity: incident.severity,
       to_severity: data.severity,
     });
+
+    await mirrorToSlack(supabase, data.incidentId);
 
     return { severity: data.severity, changed: true };
   });

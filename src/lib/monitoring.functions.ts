@@ -310,6 +310,7 @@ export const streamTick = createServerFn({ method: "POST" })
 
     const incidentId = await detectIncidents(supabase);
     await fadeOutStaleIncidents(supabase);
+    await mirrorToSlack(supabase);
     return { claimed: true, ticket: ticket?.id ?? null, incidentId };
   });
 

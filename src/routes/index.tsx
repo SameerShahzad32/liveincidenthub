@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, ArrowRight, Inbox, Radio } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { AlertTriangle, ArrowRight, Inbox, Radio, Search, ShieldAlert } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useIdentity } from "@/lib/identity";
 import { useLiveTables, useFreshIds } from "@/hooks/use-live";
@@ -8,6 +8,10 @@ import { usePresence } from "@/hooks/use-presence";
 import { useTicketStream } from "@/hooks/use-ticket-stream";
 import { TeamPanel } from "@/components/team-panel";
 import { CategoryTag, SeverityBadge, StatusBadge, timeAgo } from "@/components/status";
+import { IncidentActions } from "@/components/incident-actions";
+import { IncidentComparison } from "@/components/incident-comparison";
+import { useIncidentHistoryStats } from "@/lib/incident-history";
+import { IGNORED_CATEGORIES } from "@/lib/ticket-pool";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -41,11 +45,24 @@ type TicketRow = {
   incident_id: string | null;
 };
 
+type IncidentRow = {
+  id: string;
+  title: string;
+  status: string;
+  severity: string;
+  ticket_count: number;
+  created_at: string;
+  affected_area: string;
+  category: string;
+};
+
 function LiveFeed() {
   const { me } = useIdentity();
+  const queryClient = useQueryClient();
   useTicketStream(true);
   useLiveTables(["tickets", "incidents"], [["tickets", "feed"], ["incidents", "active"]]);
   const present = usePresence("room:global", me?.id ?? null, me?.name);
+  const history = useIncidentHistoryStats();
 
   const tickets = useQuery({
     queryKey: ["tickets", "feed"],
@@ -53,6 +70,7 @@ function LiveFeed() {
       const { data, error } = await supabase
         .from("tickets")
         .select("id, submitted_at, user_email, subject, category, incident_id")
+        .not("category", "in", `(${IGNORED_CATEGORIES.join(",")})`)
         .order("submitted_at", { ascending: false })
         .limit(60);
       if (error) throw error;
@@ -66,44 +84,107 @@ function LiveFeed() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("incidents")
-        .select("id, title, status, severity, ticket_count, created_at, affected_area")
+        .select("id, title, status, severity, ticket_count, created_at, affected_area, category")
         .in("status", ["forming", "confirmed"])
         .order("created_at", { ascending: false });
       if (error) throw error;
-      return data ?? [];
+      return (data ?? []) as IncidentRow[];
     },
   });
 
   const rows = tickets.data ?? [];
   const fresh = useFreshIds(rows.map((t) => t.id));
+  const active = incidents.data ?? [];
+  const confirmed = active.filter((incident) => incident.status === "confirmed");
+  const potential = active.filter((incident) => incident.status !== "confirmed");
+
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: ["incidents", "active"] });
+    void queryClient.invalidateQueries({ queryKey: ["incidents", "archive"] });
+    void queryClient.invalidateQueries({ queryKey: ["incident-history-stats"] });
+  };
+
+  const renderIncident = (incident: IncidentRow, tone: "confirmed" | "potential") => (
+    <Card
+      key={incident.id}
+      className={cn(
+        "p-4",
+        tone === "confirmed"
+          ? "border-sev-high/60 bg-sev-high/5"
+          : "border-dashed border-sev-medium/50 bg-sev-medium/5",
+      )}
+      role={tone === "confirmed" ? "alert" : undefined}
+    >
+      <div className="flex flex-wrap items-center gap-3">
+        {tone === "confirmed" ? (
+          <ShieldAlert className="h-5 w-5 text-sev-high" aria-hidden />
+        ) : (
+          <AlertTriangle className="h-5 w-5 text-sev-medium" aria-hidden />
+        )}
+        <h3 className="text-base font-semibold">{incident.title}</h3>
+        <StatusBadge status={incident.status} />
+        <SeverityBadge severity={incident.severity} />
+        <span className="text-sm text-muted-foreground">
+          {incident.ticket_count} tickets · started {timeAgo(incident.created_at)} ·{" "}
+          {incident.affected_area}
+        </span>
+        <Button asChild size="sm" className="ml-auto">
+          <Link to="/incident/$id" params={{ id: incident.id }}>
+            View incident <ArrowRight className="h-4 w-4" aria-hidden />
+          </Link>
+        </Button>
+      </div>
+      <IncidentComparison
+        className="mt-3"
+        category={incident.category}
+        ticketCount={incident.ticket_count}
+        stats={history.data}
+      />
+      <IncidentActions
+        className="mt-3"
+        incidentId={incident.id}
+        currentStatus={incident.status}
+        specialistId={me?.id ?? null}
+        onDone={refresh}
+      />
+    </Card>
+  );
 
   return (
     <main className="mx-auto max-w-[1400px] px-4 py-6">
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-        <div className="space-y-4">
-          {(incidents.data ?? []).map((incident) => (
-            <Card
-              key={incident.id}
-              className="border-sev-high/40 bg-sev-high/5 p-4"
-              role="alert"
-            >
-              <div className="flex flex-wrap items-center gap-3">
-                <AlertTriangle className="h-5 w-5 text-sev-high" aria-hidden />
-                <h2 className="text-base font-semibold">{incident.title}</h2>
-                <StatusBadge status={incident.status} />
-                <SeverityBadge severity={incident.severity} />
-                <span className="text-sm text-muted-foreground">
-                  {incident.ticket_count} tickets · started {timeAgo(incident.created_at)} ·{" "}
-                  {incident.affected_area}
-                </span>
-                <Button asChild size="sm" className="ml-auto">
-                  <Link to="/incident/$id" params={{ id: incident.id }}>
-                    View incident <ArrowRight className="h-4 w-4" aria-hidden />
-                  </Link>
-                </Button>
-              </div>
-            </Card>
-          ))}
+        <div className="space-y-6">
+          <section className="space-y-3">
+            <div className="flex items-center gap-2">
+              <ShieldAlert className="h-4 w-4 text-sev-high" aria-hidden />
+              <h2 className="text-sm font-semibold uppercase tracking-wide">Confirmed incidents</h2>
+              <span className="text-xs text-muted-foreground">{confirmed.length} verified</span>
+            </div>
+            {confirmed.length === 0 ? (
+              <Card className="p-4 text-sm text-muted-foreground">
+                No confirmed incidents right now.
+              </Card>
+            ) : (
+              confirmed.map((incident) => renderIncident(incident, "confirmed"))
+            )}
+          </section>
+
+          <section className="space-y-3">
+            <div className="flex items-center gap-2">
+              <Search className="h-4 w-4 text-sev-medium" aria-hidden />
+              <h2 className="text-sm font-semibold uppercase tracking-wide">
+                Potential incidents — being assessed
+              </h2>
+              <span className="text-xs text-muted-foreground">{potential.length} unverified</span>
+            </div>
+            {potential.length === 0 ? (
+              <Card className="p-4 text-sm text-muted-foreground">
+                Nothing is being assessed right now.
+              </Card>
+            ) : (
+              potential.map((incident) => renderIncident(incident, "potential"))
+            )}
+          </section>
 
           <Card className="overflow-hidden p-0">
             <div className="flex items-center gap-2 border-b border-border px-4 py-3">
@@ -154,8 +235,9 @@ function LiveFeed() {
           <Card className="p-4 text-xs text-muted-foreground">
             <p className="font-medium text-foreground">Demo traffic is running</p>
             <p className="mt-1">
-              A new ticket arrives every 8–15 seconds. When three of the same kind land inside 15
-              minutes, an incident forms automatically.
+              A new ticket arrives every 30 seconds. When three of the same kind land inside 15
+              minutes, an incident forms automatically — and if the reports fade away, it closes
+              itself.
             </p>
           </Card>
         </aside>

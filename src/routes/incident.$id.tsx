@@ -305,6 +305,64 @@ function IncidentRoom() {
     }
   };
 
+  const onGenerateDraft = async () => {
+    if (draft.data && !window.confirm("Regenerate the draft? Any edits you made will be replaced.")) {
+      return;
+    }
+    setBusy(true);
+    try {
+      dirty.current = false;
+      loadedFor.current = null;
+      await generateDraft({ data: { incidentId: id } });
+      refresh([["linear-draft", id]]);
+      toast.success("Linear ticket draft ready");
+    } catch {
+      toast.error("Could not build the draft just now.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const updateField = (key: keyof LinearFields, value: string) => {
+    setFields((prev) => {
+      if (!prev) return prev;
+      const next = { ...prev, [key]: value };
+      dirty.current = true;
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+      setSaveState("saving");
+      saveTimer.current = setTimeout(() => {
+        void (async () => {
+          const { error } = await supabase
+            .from("linear_ticket_drafts")
+            .update({
+              title: next.title,
+              description: next.description,
+              users_impacted_count: Number.parseInt(next.users_impacted_count, 10) || 0,
+              steps_to_reproduce: next.steps_to_reproduce,
+              likely_cause: next.likely_cause,
+              severity: next.severity,
+            })
+            .eq("incident_id", id);
+          if (error) {
+            setSaveState("idle");
+            toast.error("Draft changes didn't save.");
+            return;
+          }
+          dirty.current = false;
+          setSaveState("saved");
+        })();
+      }, 700);
+      return next;
+    });
+  };
+
+  const copyForLinear = () => {
+    if (!fields) return;
+    void navigator.clipboard.writeText(formatForLinear(fields));
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
   const onVote = async () => {
     if (!me) return;
     setBusy(true);

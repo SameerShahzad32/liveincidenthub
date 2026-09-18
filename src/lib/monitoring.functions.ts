@@ -295,6 +295,7 @@ export const streamTick = createServerFn({ method: "POST" })
       .single();
 
     const incidentId = await detectIncidents(supabase);
+    await fadeOutStaleIncidents(supabase);
     return { claimed: true, ticket: ticket?.id ?? null, incidentId };
   });
 

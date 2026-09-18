@@ -192,6 +192,53 @@ export type Database = {
         }
         Relationships: []
       }
+      linear_ticket_drafts: {
+        Row: {
+          created_at: string
+          description: string
+          id: string
+          incident_id: string
+          likely_cause: string
+          severity: string
+          steps_to_reproduce: string
+          title: string
+          updated_at: string
+          users_impacted_count: number
+        }
+        Insert: {
+          created_at?: string
+          description?: string
+          id?: string
+          incident_id: string
+          likely_cause?: string
+          severity?: string
+          steps_to_reproduce?: string
+          title?: string
+          updated_at?: string
+          users_impacted_count?: number
+        }
+        Update: {
+          created_at?: string
+          description?: string
+          id?: string
+          incident_id?: string
+          likely_cause?: string
+          severity?: string
+          steps_to_reproduce?: string
+          title?: string
+          updated_at?: string
+          users_impacted_count?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "linear_ticket_drafts_incident_id_fkey"
+            columns: ["incident_id"]
+            isOneToOne: false
+            referencedRelation: "incidents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       specialists: {
         Row: {
           avatar_color: string

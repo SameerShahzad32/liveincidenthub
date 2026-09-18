@@ -69,7 +69,7 @@ export function SlackPanel() {
       </p>
 
       <Select
-        value={current.data?.id ?? undefined}
+        value={current.data?.id ?? ""}
         onValueChange={(value) => choose.mutate(value)}
         disabled={channels.isLoading || choose.isPending}
       >

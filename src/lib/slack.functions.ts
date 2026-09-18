@@ -12,10 +12,10 @@ export const listSlackChannels = createServerFn({ method: "POST" }).handler(asyn
       exclude_archived: "true",
       ...(cursor ? { cursor } : {}),
     });
-    for (const channel of (page.channels ?? []) as any[]) {
+    for (const channel of (page["channels"] ?? []) as any[]) {
       channels.push({ id: channel.id, name: channel.name });
     }
-    cursor = page.response_metadata?.next_cursor ?? "";
+    cursor = page["response_metadata"]?.next_cursor ?? "";
   } while (cursor);
   return channels.sort((a, b) => a.name.localeCompare(b.name));
 });
@@ -54,6 +54,6 @@ export const syncSlackIncidents = createServerFn({ method: "POST" })
     const { syncIncidentsToSlack } = await import("./slack.server");
     return await syncIncidentsToSlack(serverClient(), {
       appUrl: data.appUrl ?? null,
-      onlyIncidentId: data.incidentId,
+      ...(data.incidentId ? { onlyIncidentId: data.incidentId } : {}),
     });
   });

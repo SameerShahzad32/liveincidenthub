@@ -5,6 +5,7 @@ export const SLACK_CHANNEL_SETTING = "slack_incident_channel";
 
 type SlackResponse = Record<string, any>;
 
+
 function creds() {
   const lovableKey = process.env["LOVABLE_API_KEY"];
   const slackKey = process.env["SLACK_API_KEY"];
@@ -36,7 +37,7 @@ export async function slackCall(
   } catch {
     throw new Error(`Slack returned an unexpected response: ${text.slice(0, 200)}`);
   }
-  if (!data.ok) throw new Error(`Slack error: ${data.error ?? "unknown"}`);
+  if (!data["ok"]) throw new Error(`Slack error: ${data["error"] ?? "unknown"}`);
   return data;
 }
 
@@ -133,7 +134,7 @@ export async function syncIncidentsToSlack(
         const res = await slackCall("chat.postMessage", { channel: channel.id, text });
         await supabase
           .from("incidents")
-          .update({ slack_channel_id: channel.id, slack_message_ts: res.ts as string })
+          .update({ slack_channel_id: channel.id, slack_message_ts: res["ts"] as string })
           .eq("id", row.id);
         posted += 1;
       }

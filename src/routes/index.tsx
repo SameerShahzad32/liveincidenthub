@@ -94,6 +94,14 @@ function LiveFeed() {
 
   const rows = tickets.data ?? [];
   const fresh = useFreshIds(rows.map((t) => t.id));
+  const [page, setPage] = useState(1);
+  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  useEffect(() => {
+    if (page !== currentPage) setPage(currentPage);
+  }, [page, currentPage]);
+  const firstIndex = (currentPage - 1) * PAGE_SIZE;
+  const pageRows = rows.slice(firstIndex, firstIndex + PAGE_SIZE);
   const active = incidents.data ?? [];
   const confirmed = active.filter((incident) => incident.status === "confirmed");
   const potential = active.filter((incident) => incident.status !== "confirmed");

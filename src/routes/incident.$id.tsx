@@ -31,6 +31,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import {
   Select,
@@ -538,15 +539,20 @@ function IncidentRoom() {
               <span className="text-xs text-muted-foreground">set by hand — no longer auto-adjusted</span>
             )}
           </div>
-          <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
-            {(severityLog.data ?? []).length === 0 && <li>No manual severity changes yet.</li>}
-            {(severityLog.data ?? []).map((entry) => (
-              <li key={entry.id}>
-                {nameOf(entry.specialist_id)} changed severity {entry.from_severity} → {entry.to_severity} ·{" "}
-                {timeAgo(entry.created_at)}
-              </li>
-            ))}
-          </ul>
+          <details className="mt-2">
+            <summary className="cursor-pointer text-xs text-muted-foreground">
+              Severity history ({(severityLog.data ?? []).length})
+            </summary>
+            <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+              {(severityLog.data ?? []).length === 0 && <li>No manual severity changes yet.</li>}
+              {(severityLog.data ?? []).map((entry) => (
+                <li key={entry.id}>
+                  {nameOf(entry.specialist_id)} changed severity {entry.from_severity} →{" "}
+                  {entry.to_severity} · {timeAgo(entry.created_at)}
+                </li>
+              ))}
+            </ul>
+          </details>
         </div>
 
         {readOnly && (
@@ -557,7 +563,17 @@ function IncidentRoom() {
       </Card>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="space-y-6">
+        <Tabs defaultValue="tickets" className="min-w-0">
+          <TabsList className="flex h-auto w-full flex-wrap justify-start">
+            <TabsTrigger value="tickets">Tickets ({ticketRows.length})</TabsTrigger>
+            <TabsTrigger value="notes">Team notes ({(notes.data ?? []).length})</TabsTrigger>
+            <TabsTrigger value="comms">Customer comms</TabsTrigger>
+            <TabsTrigger value="engineering">
+              Engineering{draft.data?.linear_issue_identifier ? ` · ${draft.data.linear_issue_identifier}` : ""}
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="tickets" className="mt-4">
           <Card className="overflow-hidden p-0">
             <div className="flex items-center gap-2 border-b border-border px-4 py-3">
               <TicketIcon className="h-4 w-4 text-primary" aria-hidden />
@@ -583,7 +599,9 @@ function IncidentRoom() {
               ))}
             </ul>
           </Card>
+          </TabsContent>
 
+          <TabsContent value="notes" className="mt-4">
           <Card className="p-4">
             <div className="flex items-center gap-2">
               <MessageSquarePlus className="h-4 w-4 text-primary" aria-hidden />
@@ -635,7 +653,9 @@ function IncidentRoom() {
               </>
             )}
           </Card>
+          </TabsContent>
 
+          <TabsContent value="comms" className="mt-4 space-y-6">
           <Card className="p-4">
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-primary" aria-hidden />
@@ -680,6 +700,10 @@ function IncidentRoom() {
             )}
           </Card>
 
+          <IncidentEmailPanel incidentId={id} readOnly={readOnly} />
+          </TabsContent>
+
+          <TabsContent value="engineering" className="mt-4">
           <Card className="p-4">
             <div className="flex items-center gap-2">
               <SquareKanban className="h-4 w-4 text-primary" aria-hidden />
@@ -825,9 +849,8 @@ function IncidentRoom() {
               </div>
             )}
           </Card>
-
-          <IncidentEmailPanel incidentId={id} readOnly={readOnly} />
-        </div>
+          </TabsContent>
+        </Tabs>
 
         <aside className="space-y-4">
           <Card className="p-4">

@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowRight, Inbox, Radio, Search, ShieldAlert } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -15,6 +16,8 @@ import { IGNORED_CATEGORIES } from "@/lib/ticket-pool";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+
+const PAGE_SIZE = 20;
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -71,7 +74,7 @@ function LiveFeed() {
         .select("id, submitted_at, user_email, subject, category, incident_id")
         .not("category", "in", `(${IGNORED_CATEGORIES.join(",")})`)
         .order("submitted_at", { ascending: false })
-        .limit(60);
+        .limit(100);
       if (error) throw error;
       return (data ?? []) as TicketRow[];
     },
@@ -94,6 +97,14 @@ function LiveFeed() {
 
   const rows = tickets.data ?? [];
   const fresh = useFreshIds(rows.map((t) => t.id));
+  const [page, setPage] = useState(1);
+  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  useEffect(() => {
+    if (page !== currentPage) setPage(currentPage);
+  }, [page, currentPage]);
+  const firstIndex = (currentPage - 1) * PAGE_SIZE;
+  const pageRows = rows.slice(firstIndex, firstIndex + PAGE_SIZE);
   const active = incidents.data ?? [];
   const confirmed = active.filter((incident) => incident.status === "confirmed");
   const potential = active.filter((incident) => incident.status !== "confirmed");
@@ -190,9 +201,13 @@ function LiveFeed() {
             <div className="flex items-center gap-2 border-b border-border px-4 py-3">
               <Radio className="h-4 w-4 text-live pulse-dot" aria-hidden />
               <h2 className="text-sm font-semibold">Incoming tickets</h2>
-              <span className="text-xs text-muted-foreground">live — newest first</span>
+              <span className="text-xs text-muted-foreground">
+                {currentPage === 1 ? "live — newest first" : "older tickets"}
+              </span>
               <span className="ml-auto text-xs text-muted-foreground">
-                {rows.length} in view
+                {rows.length === 0
+                  ? "0 in view"
+                  : `${firstIndex + 1}–${firstIndex + pageRows.length} of ${rows.length}`}
               </span>
             </div>
             <ul className="divide-y divide-border">
@@ -201,7 +216,7 @@ function LiveFeed() {
                   <Inbox className="h-4 w-4" aria-hidden /> Waiting for tickets…
                 </li>
               )}
-              {rows.map((ticket) => (
+              {pageRows.map((ticket) => (
                 <li
                   key={ticket.id}
                   className={cn(
@@ -227,6 +242,31 @@ function LiveFeed() {
                 </li>
               ))}
             </ul>
+            {totalPages > 1 && (
+              <div className="flex items-center gap-2 border-t border-border px-4 py-2.5">
+                <span className="text-xs text-muted-foreground">
+                  Page {currentPage} of {totalPages}
+                </span>
+                <div className="ml-auto flex gap-2">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={currentPage === 1}
+                    onClick={() => setPage((current) => Math.max(1, current - 1))}
+                  >
+                    Newer
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={currentPage >= totalPages}
+                    onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
+                  >
+                    Older
+                  </Button>
+                </div>
+              </div>
+            )}
           </Card>
         </div>
 

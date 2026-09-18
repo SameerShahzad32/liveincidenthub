@@ -10,6 +10,7 @@ import { TeamPanel } from "@/components/team-panel";
 import { CategoryTag, SeverityBadge, StatusBadge, timeAgo } from "@/components/status";
 import { IncidentActions } from "@/components/incident-actions";
 import { IncidentComparison } from "@/components/incident-comparison";
+import { SlackPanel } from "@/components/slack-panel";
 import { useIncidentHistoryStats } from "@/lib/incident-history";
 import { IGNORED_CATEGORIES } from "@/lib/ticket-pool";
 import { Card } from "@/components/ui/card";
@@ -233,6 +234,7 @@ function LiveFeed() {
 
         <aside className="space-y-4">
           <TeamPanel presentIds={present.map((p) => p.id)} viewingLabel="watching now" />
+          <SlackPanel />
           <Card className="p-4 text-xs text-muted-foreground">
             <p className="font-medium text-foreground">Demo traffic is running</p>
             <p className="mt-1">

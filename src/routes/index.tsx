@@ -86,6 +86,7 @@ function LiveFeed() {
         .from("incidents")
         .select("id, title, status, severity, ticket_count, created_at, affected_area, category")
         .in("status", ["forming", "confirmed"])
+        .not("category", "in", `(${IGNORED_CATEGORIES.join(",")})`)
         .order("created_at", { ascending: false });
       if (error) throw error;
       return (data ?? []) as IncidentRow[];

@@ -5,11 +5,11 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   ArrowLeft,
-  CheckCircle2,
   Clipboard,
   MessageSquarePlus,
   Send,
   Siren,
+  SlidersHorizontal,
   Sparkles,
   SquareKanban,
   Ticket as TicketIcon,
@@ -21,6 +21,9 @@ import { usePresence } from "@/hooks/use-presence";
 import { useTicketStream } from "@/hooks/use-ticket-stream";
 import { TeamPanel } from "@/components/team-panel";
 import { CategoryTag, SeverityBadge, StatusBadge, duration, timeAgo } from "@/components/status";
+import { IncidentActions } from "@/components/incident-actions";
+import { IncidentComparison } from "@/components/incident-comparison";
+import { useIncidentHistoryStats } from "@/lib/incident-history";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -32,7 +35,10 @@ import {
   castEscalationVote,
   generateLinearTicketDraft,
   generateSuggestedResponse,
+  setIncidentSeverity,
 } from "@/lib/monitoring.functions";
+
+const SEVERITY_LEVELS = ["low", "medium", "high", "critical"] as const;
 
 export const Route = createFileRoute("/incident/$id")({
   head: () => ({

@@ -825,6 +825,8 @@ function IncidentRoom() {
               </div>
             )}
           </Card>
+
+          <IncidentEmailPanel incidentId={id} readOnly={readOnly} />
         </div>
 
         <aside className="space-y-4">

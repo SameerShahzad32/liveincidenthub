@@ -299,14 +299,17 @@ export const streamTick = createServerFn({ method: "POST" })
     const clusterKeys = Object.keys(CLUSTER_POOL);
     const { data: openIncidents } = await supabase
       .from("incidents")
-      .select("category")
+      .select("category, status")
       .in("status", ["forming", "confirmed"]);
     const activeCategories = (openIncidents ?? [])
       .map((row) => row.category as string)
       .filter((category) => clusterKeys.includes(category));
+    const hasForming = (openIncidents ?? []).some((row) => row.status === "forming");
 
-    // Feed an ongoing burst harder; otherwise a cluster starts only now and then.
-    const clusterChance = activeCategories.length > 0 ? 0.45 : 0.2;
+    // Keep a potential incident on the board most of the time: when nothing is
+    // forming, cluster tickets arrive often enough to spin one up; once one is
+    // forming, ease off so everyday tickets still dominate the feed.
+    const clusterChance = hasForming ? 0.3 : activeCategories.length > 0 ? 0.45 : 0.55;
     const useCluster = Math.random() < clusterChance;
     const burstCategory =
       activeCategories.length > 0 && Math.random() < 0.8

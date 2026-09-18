@@ -161,12 +161,58 @@ function IncidentRoom() {
     },
   });
 
+  const draft = useQuery({
+    queryKey: ["linear-draft", id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("linear_ticket_drafts")
+        .select("*")
+        .eq("incident_id", id)
+        .maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+  });
+
   const generate = useServerFn(generateSuggestedResponse);
   const vote = useServerFn(castEscalationVote);
+  const generateDraft = useServerFn(generateLinearTicketDraft);
+
+  const [fields, setFields] = useState<LinearFields | null>(null);
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
+  const [copied, setCopied] = useState(false);
+  const draftId = draft.data?.id ?? null;
+  const loadedFor = useRef<string | null>(null);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dirty = useRef(false);
+
+  useEffect(() => {
+    if (!draft.data) {
+      if (!draftId) setFields(null);
+      return;
+    }
+    if (loadedFor.current === draft.data.id && dirty.current) return;
+    loadedFor.current = draft.data.id;
+    setFields({
+      title: draft.data.title,
+      description: draft.data.description,
+      users_impacted_count: String(draft.data.users_impacted_count),
+      steps_to_reproduce: draft.data.steps_to_reproduce,
+      likely_cause: draft.data.likely_cause,
+      severity: draft.data.severity,
+    });
+  }, [draft.data, draftId]);
+
+  useEffect(() => {
+    return () => {
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+    };
+  }, []);
 
   const ticketRows = tickets.data ?? [];
   const freshTickets = useFreshIds(ticketRows.map((t) => t.id));
   const freshNotes = useFreshIds((notes.data ?? []).map((n) => n.id));
+
 
   if (incident.isLoading) {
     return <main className="p-8 text-sm text-muted-foreground">Opening the incident room…</main>;

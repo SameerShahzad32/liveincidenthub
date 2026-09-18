@@ -415,21 +415,55 @@ function IncidentRoom() {
               : `Started ${timeAgo(data.created_at)}`}
           </span>
         </div>
-        {!readOnly && (
-          <div className="mt-4 flex flex-wrap gap-2">
-            {data.status === "forming" && (
-              <Button size="sm" onClick={() => setStatus("confirmed")}>
-                <CheckCircle2 className="h-4 w-4" aria-hidden /> Confirm incident
+        <IncidentComparison
+          className="mt-3"
+          category={data.category}
+          ticketCount={data.ticket_count}
+          stats={history.data}
+        />
+        <IncidentActions
+          className="mt-4"
+          incidentId={id}
+          currentStatus={data.status}
+          specialistId={me?.id ?? null}
+          onDone={() =>
+            refresh([["incident", id], ["incident-notes", id], ["incidents", "active"], ["incidents", "archive"]])
+          }
+        />
+
+        <div className="mt-4 rounded border border-border p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <SlidersHorizontal className="h-4 w-4 text-muted-foreground" aria-hidden />
+            <span className="text-sm font-medium">Severity</span>
+            {SEVERITY_LEVELS.map((level) => (
+              <Button
+                key={level}
+                size="sm"
+                variant={data.severity === level ? "default" : "secondary"}
+                disabled={busy || data.severity === level}
+                onClick={() => void onSetSeverity(level)}
+              >
+                {level}
               </Button>
+            ))}
+            {data.severity_locked && (
+              <span className="text-xs text-muted-foreground">set by hand — no longer auto-adjusted</span>
             )}
-            <Button size="sm" variant="secondary" onClick={() => setStatus("resolved")}>
-              <CheckCircle2 className="h-4 w-4" aria-hidden /> Resolve incident
-            </Button>
           </div>
-        )}
+          <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+            {(severityLog.data ?? []).length === 0 && <li>No manual severity changes yet.</li>}
+            {(severityLog.data ?? []).map((entry) => (
+              <li key={entry.id}>
+                {nameOf(entry.specialist_id)} changed severity {entry.from_severity} → {entry.to_severity} ·{" "}
+                {timeAgo(entry.created_at)}
+              </li>
+            ))}
+          </ul>
+        </div>
+
         {readOnly && (
           <p className="mt-4 rounded border border-ok/40 bg-ok/10 px-3 py-2 text-sm text-ok">
-            This incident is resolved — the room is read-only.
+            This incident is {data.status === "closed" ? "closed" : "resolved"} — the room is read-only.
           </p>
         )}
       </Card>

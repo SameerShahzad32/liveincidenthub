@@ -538,15 +538,20 @@ function IncidentRoom() {
               <span className="text-xs text-muted-foreground">set by hand — no longer auto-adjusted</span>
             )}
           </div>
-          <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
-            {(severityLog.data ?? []).length === 0 && <li>No manual severity changes yet.</li>}
-            {(severityLog.data ?? []).map((entry) => (
-              <li key={entry.id}>
-                {nameOf(entry.specialist_id)} changed severity {entry.from_severity} → {entry.to_severity} ·{" "}
-                {timeAgo(entry.created_at)}
-              </li>
-            ))}
-          </ul>
+          <details className="mt-2">
+            <summary className="cursor-pointer text-xs text-muted-foreground">
+              Severity history ({(severityLog.data ?? []).length})
+            </summary>
+            <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+              {(severityLog.data ?? []).length === 0 && <li>No manual severity changes yet.</li>}
+              {(severityLog.data ?? []).map((entry) => (
+                <li key={entry.id}>
+                  {nameOf(entry.specialist_id)} changed severity {entry.from_severity} →{" "}
+                  {entry.to_severity} · {timeAgo(entry.created_at)}
+                </li>
+              ))}
+            </ul>
+          </details>
         </div>
 
         {readOnly && (

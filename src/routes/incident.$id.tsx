@@ -123,6 +123,7 @@ function IncidentRoom() {
       "escalation_votes",
       "escalation_packets",
       "linear_ticket_drafts",
+      "incident_email_drafts",
       "incident_severity_changes",
     ],
     [

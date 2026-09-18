@@ -221,8 +221,10 @@ function IncidentRoom() {
   };
 
   const setStatus = async (status: "confirmed" | "resolved") => {
-    const patch: Record<string, unknown> = { status };
-    if (status === "resolved") patch["resolved_at"] = new Date().toISOString();
+    const patch =
+      status === "resolved"
+        ? { status, resolved_at: new Date().toISOString() }
+        : { status, resolved_at: null };
     const { error } = await supabase.from("incidents").update(patch).eq("id", id);
     if (error) {
       toast.error("Could not update the incident.");

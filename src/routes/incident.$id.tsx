@@ -99,7 +99,7 @@ function formatForLinear(fields: LinearFields): string {
 
 function IncidentRoom() {
   const { id } = Route.useParams();
-  const { me, specialists } = useIdentity();
+  const { me, specialists, onlineIds } = useIdentity();
   const queryClient = useQueryClient();
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -291,10 +291,7 @@ function IncidentRoom() {
 
   const data = incident.data;
   const readOnly = data.status === "resolved" || data.status === "closed";
-  const onlineCount = Math.max(
-    1,
-    new Set([...specialists.filter((s) => s.is_online).map((s) => s.id), ...present.map((p) => p.id)]).size,
-  );
+  const onlineCount = Math.max(1, new Set(onlineIds).size);
   const myVote = (votes.data ?? []).some((v) => v.specialist_id === me?.id);
   const nameOf = (specialistId: string | null) =>
     specialists.find((s) => s.id === specialistId)?.name ?? "Auto-detection";

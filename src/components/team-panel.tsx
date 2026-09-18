@@ -6,14 +6,16 @@ import { cn } from "@/lib/utils";
 export function TeamPanel({
   presentIds,
   title = "Team on shift",
-  viewingLabel = "in the room now",
+  viewingLabel = "active now",
 }: {
-  presentIds: string[];
+  presentIds?: string[];
   title?: string;
   viewingLabel?: string;
 }) {
-  const { specialists, me } = useIdentity();
-  const present = new Set(presentIds);
+  const { specialists, me, onlineIds } = useIdentity();
+  const present = new Set(presentIds ?? []);
+  const online = new Set(onlineIds);
+  const visibleCount = presentIds ? present.size : online.size;
 
   return (
     <Card className="p-4">
@@ -21,13 +23,13 @@ export function TeamPanel({
         <h2 className="text-sm font-semibold">{title}</h2>
         <span className="inline-flex items-center gap-1 text-xs text-live">
           <Eye className="h-3.5 w-3.5" aria-hidden />
-          {presentIds.length} {viewingLabel}
+          {visibleCount} {viewingLabel}
         </span>
       </div>
       <ul className="mt-3 space-y-2">
         {specialists.map((s) => {
           const here = present.has(s.id);
-          const online = here || s.is_online;
+          const isOnline = online.has(s.id);
           return (
             <li key={s.id} className="flex items-center gap-2.5">
               <span
@@ -46,14 +48,14 @@ export function TeamPanel({
               <span
                 className={cn(
                   "inline-flex items-center gap-1 text-[11px]",
-                  here ? "text-live" : online ? "text-ok" : "text-muted-foreground",
+                  here ? "text-live" : isOnline ? "text-ok" : "text-muted-foreground",
                 )}
               >
                 <Circle
                   className={cn("h-2 w-2 fill-current", here && "pulse-dot")}
                   aria-hidden
                 />
-                {here ? "In room" : online ? "Online" : "Offline"}
+                {here ? "In room" : isOnline ? "Online" : "Offline"}
               </span>
             </li>
           );

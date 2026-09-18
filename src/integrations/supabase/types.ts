@@ -103,6 +103,44 @@ export type Database = {
           },
         ]
       }
+      incident_email_drafts: {
+        Row: {
+          body: string
+          created_at: string
+          id: string
+          incident_id: string
+          recipients: string[]
+          subject: string
+          updated_at: string
+        }
+        Insert: {
+          body?: string
+          created_at?: string
+          id?: string
+          incident_id: string
+          recipients?: string[]
+          subject?: string
+          updated_at?: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          id?: string
+          incident_id?: string
+          recipients?: string[]
+          subject?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incident_email_drafts_incident_id_fkey"
+            columns: ["incident_id"]
+            isOneToOne: false
+            referencedRelation: "incidents"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       incident_notes: {
         Row: {
           content: string

@@ -23,6 +23,7 @@ import { TeamPanel } from "@/components/team-panel";
 import { CategoryTag, SeverityBadge, StatusBadge, duration, timeAgo } from "@/components/status";
 import { IncidentActions } from "@/components/incident-actions";
 import { IncidentComparison } from "@/components/incident-comparison";
+import { IncidentEmailPanel } from "@/components/incident-email-panel";
 import { useIncidentHistoryStats } from "@/lib/incident-history";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -122,6 +123,7 @@ function IncidentRoom() {
       "escalation_votes",
       "escalation_packets",
       "linear_ticket_drafts",
+      "incident_email_drafts",
       "incident_severity_changes",
     ],
     [
@@ -132,6 +134,7 @@ function IncidentRoom() {
       ["incident-votes", id],
       ["incident-packet", id],
       ["linear-draft", id],
+      ["email-draft", id],
       ["incident-severity-log", id],
     ],
   );
@@ -822,6 +825,8 @@ function IncidentRoom() {
               </div>
             )}
           </Card>
+
+          <IncidentEmailPanel incidentId={id} readOnly={readOnly} />
         </div>
 
         <aside className="space-y-4">

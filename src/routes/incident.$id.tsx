@@ -114,6 +114,7 @@ function IncidentRoom() {
       "escalation_votes",
       "escalation_packets",
       "linear_ticket_drafts",
+      "incident_severity_changes",
     ],
     [
       ["incident", id],
@@ -123,9 +124,11 @@ function IncidentRoom() {
       ["incident-votes", id],
       ["incident-packet", id],
       ["linear-draft", id],
+      ["incident-severity-log", id],
     ],
   );
   const present = usePresence(`room:incident:${id}`, me?.id ?? null, me?.name);
+  const history = useIncidentHistoryStats();
 
   const incident = useQuery({
     queryKey: ["incident", id],
@@ -217,9 +220,24 @@ function IncidentRoom() {
     },
   });
 
+  const severityLog = useQuery({
+    queryKey: ["incident-severity-log", id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("incident_severity_changes")
+        .select("id, specialist_id, from_severity, to_severity, created_at")
+        .eq("incident_id", id)
+        .order("created_at", { ascending: false })
+        .limit(8);
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
   const generate = useServerFn(generateSuggestedResponse);
   const vote = useServerFn(castEscalationVote);
   const generateDraft = useServerFn(generateLinearTicketDraft);
+  const changeSeverity = useServerFn(setIncidentSeverity);
 
   const [fields, setFields] = useState<LinearFields | null>(null);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");

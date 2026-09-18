@@ -1,7 +1,7 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   ArrowLeft,
@@ -11,6 +11,7 @@ import {
   Send,
   Siren,
   Sparkles,
+  SquareKanban,
   Ticket as TicketIcon,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -23,9 +24,15 @@ import { CategoryTag, SeverityBadge, StatusBadge, duration, timeAgo } from "@/co
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
-import { castEscalationVote, generateSuggestedResponse } from "@/lib/monitoring.functions";
+import {
+  castEscalationVote,
+  generateLinearTicketDraft,
+  generateSuggestedResponse,
+} from "@/lib/monitoring.functions";
 
 export const Route = createFileRoute("/incident/$id")({
   head: () => ({
@@ -47,6 +54,43 @@ export const Route = createFileRoute("/incident/$id")({
   component: IncidentRoom,
 });
 
+type LinearFields = {
+  title: string;
+  description: string;
+  users_impacted_count: string;
+  steps_to_reproduce: string;
+  likely_cause: string;
+  severity: string;
+};
+
+const LINEAR_LABELS: Record<keyof LinearFields, string> = {
+  title: "Title",
+  description: "Description",
+  users_impacted_count: "Users impacted",
+  steps_to_reproduce: "Steps to reproduce",
+  likely_cause: "Likely cause",
+  severity: "Severity",
+};
+
+function formatForLinear(fields: LinearFields): string {
+  return [
+    `Title: ${fields.title}`,
+    "",
+    "Description:",
+    fields.description,
+    "",
+    `Users impacted: ${fields.users_impacted_count}`,
+    "",
+    "Steps to reproduce:",
+    fields.steps_to_reproduce,
+    "",
+    "Likely cause:",
+    fields.likely_cause,
+    "",
+    `Severity: ${fields.severity}`,
+  ].join("\n");
+}
+
 function IncidentRoom() {
   const { id } = Route.useParams();
   const { me, specialists } = useIdentity();
@@ -56,7 +100,15 @@ function IncidentRoom() {
 
   useTicketStream(true);
   useLiveTables(
-    ["incidents", "tickets", "incident_notes", "incident_responses", "escalation_votes", "escalation_packets"],
+    [
+      "incidents",
+      "tickets",
+      "incident_notes",
+      "incident_responses",
+      "escalation_votes",
+      "escalation_packets",
+      "linear_ticket_drafts",
+    ],
     [
       ["incident", id],
       ["incident-tickets", id],
@@ -64,6 +116,7 @@ function IncidentRoom() {
       ["incident-response", id],
       ["incident-votes", id],
       ["incident-packet", id],
+      ["linear-draft", id],
     ],
   );
   const present = usePresence(`room:incident:${id}`, me?.id ?? null, me?.name);
@@ -145,12 +198,58 @@ function IncidentRoom() {
     },
   });
 
+  const draft = useQuery({
+    queryKey: ["linear-draft", id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("linear_ticket_drafts")
+        .select("*")
+        .eq("incident_id", id)
+        .maybeSingle();
+      if (error) throw error;
+      return data;
+    },
+  });
+
   const generate = useServerFn(generateSuggestedResponse);
   const vote = useServerFn(castEscalationVote);
+  const generateDraft = useServerFn(generateLinearTicketDraft);
+
+  const [fields, setFields] = useState<LinearFields | null>(null);
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
+  const [copied, setCopied] = useState(false);
+  const draftId = draft.data?.id ?? null;
+  const loadedFor = useRef<string | null>(null);
+  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dirty = useRef(false);
+
+  useEffect(() => {
+    if (!draft.data) {
+      if (!draftId) setFields(null);
+      return;
+    }
+    if (loadedFor.current === draft.data.id && dirty.current) return;
+    loadedFor.current = draft.data.id;
+    setFields({
+      title: draft.data.title,
+      description: draft.data.description,
+      users_impacted_count: String(draft.data.users_impacted_count),
+      steps_to_reproduce: draft.data.steps_to_reproduce,
+      likely_cause: draft.data.likely_cause,
+      severity: draft.data.severity,
+    });
+  }, [draft.data, draftId]);
+
+  useEffect(() => {
+    return () => {
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+    };
+  }, []);
 
   const ticketRows = tickets.data ?? [];
   const freshTickets = useFreshIds(ticketRows.map((t) => t.id));
   const freshNotes = useFreshIds((notes.data ?? []).map((n) => n.id));
+
 
   if (incident.isLoading) {
     return <main className="p-8 text-sm text-muted-foreground">Opening the incident room…</main>;
@@ -204,6 +303,64 @@ function IncidentRoom() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const onGenerateDraft = async () => {
+    if (draft.data && !window.confirm("Regenerate the draft? Any edits you made will be replaced.")) {
+      return;
+    }
+    setBusy(true);
+    try {
+      dirty.current = false;
+      loadedFor.current = null;
+      await generateDraft({ data: { incidentId: id } });
+      refresh([["linear-draft", id]]);
+      toast.success("Linear ticket draft ready");
+    } catch {
+      toast.error("Could not build the draft just now.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const updateField = (key: keyof LinearFields, value: string) => {
+    setFields((prev) => {
+      if (!prev) return prev;
+      const next = { ...prev, [key]: value };
+      dirty.current = true;
+      if (saveTimer.current) clearTimeout(saveTimer.current);
+      setSaveState("saving");
+      saveTimer.current = setTimeout(() => {
+        void (async () => {
+          const { error } = await supabase
+            .from("linear_ticket_drafts")
+            .update({
+              title: next.title,
+              description: next.description,
+              users_impacted_count: Number.parseInt(next.users_impacted_count, 10) || 0,
+              steps_to_reproduce: next.steps_to_reproduce,
+              likely_cause: next.likely_cause,
+              severity: next.severity,
+            })
+            .eq("incident_id", id);
+          if (error) {
+            setSaveState("idle");
+            toast.error("Draft changes didn't save.");
+            return;
+          }
+          dirty.current = false;
+          setSaveState("saved");
+        })();
+      }, 700);
+      return next;
+    });
+  };
+
+  const copyForLinear = () => {
+    if (!fields) return;
+    void navigator.clipboard.writeText(formatForLinear(fields));
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
   };
 
   const onVote = async () => {
@@ -398,6 +555,108 @@ function IncidentRoom() {
               <p className="mt-3 text-sm text-muted-foreground">
                 No agreed reply yet. Generate one once the team knows what's happening.
               </p>
+            )}
+          </Card>
+
+          <Card className="p-4">
+            <div className="flex items-center gap-2">
+              <SquareKanban className="h-4 w-4 text-primary" aria-hidden />
+              <h2 className="text-sm font-semibold">Linear ticket draft</h2>
+              {!readOnly && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="ml-auto"
+                  onClick={onGenerateDraft}
+                  disabled={busy}
+                >
+                  {fields ? "Regenerate" : "Generate Linear Ticket"}
+                </Button>
+              )}
+            </div>
+
+            {!fields ? (
+              <p className="mt-3 text-sm text-muted-foreground">
+                No engineering ticket drafted yet. Generate one to pre-fill it from this incident's
+                tickets and notes, then edit anything before copying it into Linear.
+              </p>
+            ) : (
+              <div className="mt-4 space-y-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="ltd-title">{LINEAR_LABELS.title}</Label>
+                  <Input
+                    id="ltd-title"
+                    value={fields.title}
+                    disabled={readOnly}
+                    onChange={(event) => updateField("title", event.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="ltd-description">{LINEAR_LABELS.description}</Label>
+                  <Textarea
+                    id="ltd-description"
+                    rows={5}
+                    value={fields.description}
+                    disabled={readOnly}
+                    onChange={(event) => updateField("description", event.target.value)}
+                  />
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="ltd-users">{LINEAR_LABELS.users_impacted_count}</Label>
+                    <Input
+                      id="ltd-users"
+                      type="number"
+                      min={0}
+                      value={fields.users_impacted_count}
+                      disabled={readOnly}
+                      onChange={(event) => updateField("users_impacted_count", event.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="ltd-severity">{LINEAR_LABELS.severity}</Label>
+                    <Input
+                      id="ltd-severity"
+                      value={fields.severity}
+                      disabled={readOnly}
+                      onChange={(event) => updateField("severity", event.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="ltd-steps">{LINEAR_LABELS.steps_to_reproduce}</Label>
+                  <Textarea
+                    id="ltd-steps"
+                    rows={5}
+                    value={fields.steps_to_reproduce}
+                    disabled={readOnly}
+                    onChange={(event) => updateField("steps_to_reproduce", event.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="ltd-cause">{LINEAR_LABELS.likely_cause}</Label>
+                  <Textarea
+                    id="ltd-cause"
+                    rows={3}
+                    value={fields.likely_cause}
+                    disabled={readOnly}
+                    placeholder="Nothing in the notes suggests a cause yet — fill this in if you have a theory."
+                    onChange={(event) => updateField("likely_cause", event.target.value)}
+                  />
+                </div>
+
+                <div className="flex items-center gap-3 pt-1">
+                  <Button size="sm" onClick={copyForLinear}>
+                    <Clipboard className="h-4 w-4" aria-hidden />
+                    {copied ? "Copied!" : "Copy formatted for Linear"}
+                  </Button>
+                  {!readOnly && saveState !== "idle" && (
+                    <span className="text-xs text-muted-foreground">
+                      {saveState === "saving" ? "Saving…" : "Saved"}
+                    </span>
+                  )}
+                </div>
+              </div>
             )}
           </Card>
         </div>

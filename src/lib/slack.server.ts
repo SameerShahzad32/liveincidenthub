@@ -62,13 +62,6 @@ const SEVERITY_ICON: Record<string, string> = {
   critical: "🔴",
 };
 
-const STATUS_ICON: Record<string, string> = {
-  forming: "🔎 Assessing",
-  confirmed: "🚨 Confirmed",
-  resolved: "✅ Resolved",
-  closed: "⚪ Closed",
-};
-
 type IncidentRow = {
   id: string;
   title: string;
@@ -214,13 +207,25 @@ export async function syncIncidentsToSlack(
   let updated = 0;
 
   for (const row of (data ?? []) as IncidentRow[]) {
-    const text = incidentText(row, options.appUrl ?? null);
+    const text = incidentText(row);
+    const blocks = incidentBlocks(row, options.appUrl ?? null);
     try {
       if (row.slack_message_ts && row.slack_channel_id === channel.id) {
-        await slackCall("chat.update", { channel: channel.id, ts: row.slack_message_ts, text });
+        await slackCall("chat.update", {
+          channel: channel.id,
+          ts: row.slack_message_ts,
+          text,
+          blocks,
+        });
         updated += 1;
       } else {
-        const res = await slackCall("chat.postMessage", { channel: channel.id, text });
+        const res = await slackCall("chat.postMessage", {
+          channel: channel.id,
+          text,
+          blocks,
+          unfurl_links: false,
+          unfurl_media: false,
+        });
         await supabase
           .from("incidents")
           .update({ slack_channel_id: channel.id, slack_message_ts: res["ts"] as string })

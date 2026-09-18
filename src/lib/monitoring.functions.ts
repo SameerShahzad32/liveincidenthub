@@ -13,7 +13,9 @@ const DETECTION_WINDOW_MINUTES = 15;
 const DETECTION_THRESHOLD = 3;
 const ESCALATION_THRESHOLD = 3;
 const LOCK_ID = "ticket_stream";
-const LOCK_STALE_SECONDS = 25;
+const LOCK_STALE_SECONDS = 75;
+const FADE_WINDOW_MINUTES = 5;
+const FADE_MIN_AGE_MINUTES = 10;
 
 function serverClient(): SupabaseClient {
   const url = process.env["SUPABASE_URL"]!;
@@ -124,6 +126,124 @@ async function detectIncidents(supabase: SupabaseClient) {
 
   return touched;
 }
+
+/**
+ * Closes unconfirmed incidents whose reports are fading out.
+ *
+ * Fading = still "forming", at least FADE_MIN_AGE_MINUTES old, and across the
+ * last three consecutive 5-minute windows the number of newly linked tickets
+ * went down every time, with 1 or fewer in the most recent window.
+ */
+async function fadeOutStaleIncidents(supabase: SupabaseClient) {
+  const cutoff = new Date(Date.now() - FADE_MIN_AGE_MINUTES * 60_000).toISOString();
+  const { data: forming } = await supabase
+    .from("incidents")
+    .select("id, created_at")
+    .eq("status", "forming")
+    .lte("created_at", cutoff);
+
+  if (!forming || forming.length === 0) return;
+
+  const now = Date.now();
+  for (const incident of forming) {
+    const counts: number[] = [];
+    for (const windowIndex of [3, 2, 1]) {
+      const from = new Date(now - windowIndex * FADE_WINDOW_MINUTES * 60_000).toISOString();
+      const to = new Date(now - (windowIndex - 1) * FADE_WINDOW_MINUTES * 60_000).toISOString();
+      const { count } = await supabase
+        .from("tickets")
+        .select("id", { count: "exact", head: true })
+        .eq("incident_id", incident.id)
+        .gte("submitted_at", from)
+        .lt("submitted_at", to);
+      counts.push(count ?? 0);
+    }
+
+    const [first, second, third] = counts as [number, number, number];
+    const decreasing = first > second && second > third && third <= 1;
+    if (!decreasing) continue;
+
+    await supabase
+      .from("incidents")
+      .update({
+        status: "closed",
+        closed_reason: "faded",
+        resolved_at: new Date().toISOString(),
+      })
+      .eq("id", incident.id)
+      .eq("status", "forming");
+
+    await supabase.from("incident_notes").insert({
+      incident_id: incident.id,
+      content: `Closed automatically: reports faded (${first} → ${second} → ${third} new tickets over the last three ${FADE_WINDOW_MINUTES}-minute windows).`,
+    });
+  }
+}
+
+/** Confirm / resolve / close an incident, with a note recording who did it. */
+export const setIncidentStatus = createServerFn({ method: "POST" })
+  .inputValidator(
+    (input: { incidentId: string; status: "confirmed" | "resolved" | "closed"; specialistId?: string | null }) =>
+      input,
+  )
+  .handler(async ({ data }) => {
+    const supabase = serverClient();
+    const patch: Record<string, unknown> =
+      data.status === "confirmed"
+        ? { status: "confirmed", resolved_at: null, closed_reason: null }
+        : {
+            status: data.status,
+            resolved_at: new Date().toISOString(),
+            closed_reason: data.status === "closed" ? "closed_by_specialist" : null,
+          };
+
+    const { error } = await supabase.from("incidents").update(patch).eq("id", data.incidentId);
+    if (error) throw error;
+
+    const wording =
+      data.status === "confirmed"
+        ? "confirmed this incident"
+        : data.status === "resolved"
+          ? "marked this incident resolved"
+          : "closed this incident";
+    await supabase.from("incident_notes").insert({
+      incident_id: data.incidentId,
+      specialist_id: data.specialistId ?? null,
+      content: `Status change: ${wording}.`,
+    });
+
+    return { status: data.status };
+  });
+
+/** Manual severity change, logged for accountability. */
+export const setIncidentSeverity = createServerFn({ method: "POST" })
+  .inputValidator((input: { incidentId: string; severity: string; specialistId?: string | null }) => input)
+  .handler(async ({ data }) => {
+    const supabase = serverClient();
+
+    const { data: incident } = await supabase
+      .from("incidents")
+      .select("severity")
+      .eq("id", data.incidentId)
+      .single();
+    if (!incident) throw new Error("Incident not found");
+    if (incident.severity === data.severity) return { severity: data.severity, changed: false };
+
+    const { error } = await supabase
+      .from("incidents")
+      .update({ severity: data.severity, severity_locked: true })
+      .eq("id", data.incidentId);
+    if (error) throw error;
+
+    await supabase.from("incident_severity_changes").insert({
+      incident_id: data.incidentId,
+      specialist_id: data.specialistId ?? null,
+      from_severity: incident.severity,
+      to_severity: data.severity,
+    });
+
+    return { severity: data.severity, changed: true };
+  });
 
 /**
  * Claims the stream lock and, if held, inserts one simulated ticket and

@@ -156,14 +156,58 @@ export type Database = {
           },
         ]
       }
+      incident_severity_changes: {
+        Row: {
+          created_at: string
+          from_severity: string
+          id: string
+          incident_id: string
+          specialist_id: string | null
+          to_severity: string
+        }
+        Insert: {
+          created_at?: string
+          from_severity: string
+          id?: string
+          incident_id: string
+          specialist_id?: string | null
+          to_severity: string
+        }
+        Update: {
+          created_at?: string
+          from_severity?: string
+          id?: string
+          incident_id?: string
+          specialist_id?: string | null
+          to_severity?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "incident_severity_changes_incident_id_fkey"
+            columns: ["incident_id"]
+            isOneToOne: false
+            referencedRelation: "incidents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "incident_severity_changes_specialist_id_fkey"
+            columns: ["specialist_id"]
+            isOneToOne: false
+            referencedRelation: "specialists"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       incidents: {
         Row: {
           affected_area: string
           category: string
+          closed_reason: string | null
           created_at: string
           id: string
           resolved_at: string | null
           severity: string
+          severity_locked: boolean
           status: string
           ticket_count: number
           title: string
@@ -171,10 +215,12 @@ export type Database = {
         Insert: {
           affected_area?: string
           category?: string
+          closed_reason?: string | null
           created_at?: string
           id?: string
           resolved_at?: string | null
           severity?: string
+          severity_locked?: boolean
           status?: string
           ticket_count?: number
           title: string
@@ -182,10 +228,12 @@ export type Database = {
         Update: {
           affected_area?: string
           category?: string
+          closed_reason?: string | null
           created_at?: string
           id?: string
           resolved_at?: string | null
           severity?: string
+          severity_locked?: boolean
           status?: string
           ticket_count?: number
           title?: string

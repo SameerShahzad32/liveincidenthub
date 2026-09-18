@@ -2,6 +2,9 @@ import { useEffect, useRef } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { streamTick } from "@/lib/monitoring.functions";
 
+/** How often a new simulated ticket arrives. */
+export const STREAM_INTERVAL_MS = 30_000;
+
 function holderId() {
   const key = "lmr_stream_holder";
   let value = window.sessionStorage.getItem(key);
@@ -13,7 +16,7 @@ function holderId() {
 }
 
 /**
- * Drives the simulated ticket traffic: one new ticket every 8-15 seconds while
+ * Drives the simulated ticket traffic: one new ticket every 30 seconds while
  * the app is open. A database lock keeps a single tab in charge.
  */
 export function useTicketStream(enabled: boolean) {
@@ -36,7 +39,7 @@ export function useTicketStream(enabled: boolean) {
       } catch {
         // Transient failures just mean we retry on the next tick.
       }
-      if (!cancelled) schedule(8000 + Math.random() * 7000);
+      if (!cancelled) schedule(STREAM_INTERVAL_MS);
     };
 
     schedule(3000);

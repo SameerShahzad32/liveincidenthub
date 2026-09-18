@@ -67,15 +67,17 @@ async function detectIncidents(supabase: SupabaseClient) {
   let touched: string | null = null;
 
   for (const [category, ticketIds] of byCategory) {
+    if (category === "other") continue;
     const { data: open } = await supabase
       .from("incidents")
-      .select("id, ticket_count, status")
+      .select("id, ticket_count, status, severity_locked")
       .eq("category", category)
       .in("status", ["forming", "confirmed"])
       .order("created_at", { ascending: false })
       .limit(1);
 
     let incidentId = open?.[0]?.id as string | undefined;
+    const severityLocked = Boolean(open?.[0]?.severity_locked);
 
     if (!incidentId) {
       if (ticketIds.length < DETECTION_THRESHOLD) continue;
@@ -110,7 +112,11 @@ async function detectIncidents(supabase: SupabaseClient) {
     const total = count ?? ticketIds.length;
     await supabase
       .from("incidents")
-      .update({ ticket_count: total, severity: severityFor(total) })
+      .update(
+        severityLocked
+          ? { ticket_count: total }
+          : { ticket_count: total, severity: severityFor(total) },
+      )
       .eq("id", incidentId);
 
     touched = incidentId;

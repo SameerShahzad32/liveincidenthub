@@ -190,9 +190,13 @@ function LiveFeed() {
             <div className="flex items-center gap-2 border-b border-border px-4 py-3">
               <Radio className="h-4 w-4 text-live pulse-dot" aria-hidden />
               <h2 className="text-sm font-semibold">Incoming tickets</h2>
-              <span className="text-xs text-muted-foreground">live — newest first</span>
+              <span className="text-xs text-muted-foreground">
+                {page === 1 ? "live — newest first" : "older tickets"}
+              </span>
               <span className="ml-auto text-xs text-muted-foreground">
-                {rows.length} in view
+                {rows.length === 0
+                  ? "0 in view"
+                  : `${firstIndex + 1}–${firstIndex + pageRows.length} of ${rows.length}`}
               </span>
             </div>
             <ul className="divide-y divide-border">
@@ -201,7 +205,7 @@ function LiveFeed() {
                   <Inbox className="h-4 w-4" aria-hidden /> Waiting for tickets…
                 </li>
               )}
-              {rows.map((ticket) => (
+              {pageRows.map((ticket) => (
                 <li
                   key={ticket.id}
                   className={cn(

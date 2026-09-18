@@ -271,6 +271,11 @@ export type Database = {
           id: string
           incident_id: string
           likely_cause: string
+          linear_created_at: string | null
+          linear_issue_id: string | null
+          linear_issue_identifier: string | null
+          linear_issue_url: string | null
+          linear_team_id: string | null
           severity: string
           steps_to_reproduce: string
           title: string
@@ -283,6 +288,11 @@ export type Database = {
           id?: string
           incident_id: string
           likely_cause?: string
+          linear_created_at?: string | null
+          linear_issue_id?: string | null
+          linear_issue_identifier?: string | null
+          linear_issue_url?: string | null
+          linear_team_id?: string | null
           severity?: string
           steps_to_reproduce?: string
           title?: string
@@ -295,6 +305,11 @@ export type Database = {
           id?: string
           incident_id?: string
           likely_cause?: string
+          linear_created_at?: string | null
+          linear_issue_id?: string | null
+          linear_issue_identifier?: string | null
+          linear_issue_url?: string | null
+          linear_team_id?: string | null
           severity?: string
           steps_to_reproduce?: string
           title?: string

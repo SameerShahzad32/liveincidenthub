@@ -32,11 +32,19 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   castEscalationVote,
   generateLinearTicketDraft,
   generateSuggestedResponse,
   setIncidentSeverity,
 } from "@/lib/monitoring.functions";
+import { createLinearIssue, listLinearTeams } from "@/lib/linear.functions";
 
 const SEVERITY_LEVELS = ["low", "medium", "high", "critical"] as const;
 
@@ -238,7 +246,17 @@ function IncidentRoom() {
   const vote = useServerFn(castEscalationVote);
   const generateDraft = useServerFn(generateLinearTicketDraft);
   const changeSeverity = useServerFn(setIncidentSeverity);
+  const fetchTeams = useServerFn(listLinearTeams);
+  const createIssue = useServerFn(createLinearIssue);
 
+  const teams = useQuery({
+    queryKey: ["linear-teams"],
+    queryFn: () => fetchTeams(),
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const [teamId, setTeamId] = useState<string>("");
+  const [creating, setCreating] = useState(false);
   const [fields, setFields] = useState<LinearFields | null>(null);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
   const [copied, setCopied] = useState(false);
@@ -246,6 +264,11 @@ function IncidentRoom() {
   const loadedFor = useRef<string | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dirty = useRef(false);
+
+  useEffect(() => {
+    const list = teams.data ?? [];
+    if (!teamId && list.length > 0) setTeamId(list[0]!.id);
+  }, [teams.data, teamId]);
 
   useEffect(() => {
     if (!draft.data) {
@@ -382,6 +405,48 @@ function IncidentRoom() {
     void navigator.clipboard.writeText(formatForLinear(fields));
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
+  };
+
+  const onCreateIssue = async () => {
+    if (!teamId) return;
+    setCreating(true);
+    try {
+      if (saveTimer.current) {
+        clearTimeout(saveTimer.current);
+        saveTimer.current = null;
+      }
+      if (fields && dirty.current) {
+        await supabase
+          .from("linear_ticket_drafts")
+          .update({
+            title: fields.title,
+            description: fields.description,
+            users_impacted_count: Number.parseInt(fields.users_impacted_count, 10) || 0,
+            steps_to_reproduce: fields.steps_to_reproduce,
+            likely_cause: fields.likely_cause,
+            severity: fields.severity,
+          })
+          .eq("incident_id", id);
+        dirty.current = false;
+        setSaveState("saved");
+      }
+      const appUrl = typeof window === "undefined" ? null : window.location.origin;
+      const result = await createIssue({ data: { incidentId: id, teamId, appUrl } });
+      refresh([["linear-draft", id]]);
+      toast.success(
+        result.alreadyExists
+          ? `Already filed as ${result.identifier}`
+          : `Created ${result.identifier} in Linear`,
+      );
+    } catch (error) {
+      toast.error(
+        error instanceof Error && error.message.includes("draft")
+          ? error.message
+          : "Could not create the Linear issue.",
+      );
+    } finally {
+      setCreating(false);
+    }
   };
 
   const onVote = async () => {
@@ -699,8 +764,8 @@ function IncidentRoom() {
                   />
                 </div>
 
-                <div className="flex items-center gap-3 pt-1">
-                  <Button size="sm" onClick={copyForLinear}>
+                <div className="flex flex-wrap items-center gap-3 pt-1">
+                  <Button size="sm" variant="secondary" onClick={copyForLinear}>
                     <Clipboard className="h-4 w-4" aria-hidden />
                     {copied ? "Copied!" : "Copy formatted for Linear"}
                   </Button>
@@ -710,6 +775,50 @@ function IncidentRoom() {
                     </span>
                   )}
                 </div>
+
+                <Separator />
+
+                {draft.data?.linear_issue_url ? (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <span className="text-sm">
+                      Filed in Linear as{" "}
+                      <a
+                        href={draft.data.linear_issue_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-semibold underline"
+                      >
+                        {draft.data.linear_issue_identifier}
+                      </a>
+                    </span>
+                    <Button size="sm" variant="outline" asChild>
+                      <a href={draft.data.linear_issue_url} target="_blank" rel="noreferrer">
+                        Open in Linear
+                      </a>
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Select value={teamId} onValueChange={setTeamId}>
+                      <SelectTrigger className="w-[220px]" aria-label="Linear team">
+                        <SelectValue
+                          placeholder={teams.isLoading ? "Loading teams…" : "Choose a Linear team"}
+                        />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {(teams.data ?? []).map((team) => (
+                          <SelectItem key={team.id} value={team.id}>
+                            {team.name} ({team.key})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Button size="sm" onClick={onCreateIssue} disabled={creating || !teamId}>
+                      <SquareKanban className="h-4 w-4" aria-hidden />
+                      {creating ? "Creating…" : "Create issue in Linear"}
+                    </Button>
+                  </div>
+                )}
               </div>
             )}
           </Card>

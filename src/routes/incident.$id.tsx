@@ -5,11 +5,11 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   ArrowLeft,
-  CheckCircle2,
   Clipboard,
   MessageSquarePlus,
   Send,
   Siren,
+  SlidersHorizontal,
   Sparkles,
   SquareKanban,
   Ticket as TicketIcon,
@@ -21,6 +21,9 @@ import { usePresence } from "@/hooks/use-presence";
 import { useTicketStream } from "@/hooks/use-ticket-stream";
 import { TeamPanel } from "@/components/team-panel";
 import { CategoryTag, SeverityBadge, StatusBadge, duration, timeAgo } from "@/components/status";
+import { IncidentActions } from "@/components/incident-actions";
+import { IncidentComparison } from "@/components/incident-comparison";
+import { useIncidentHistoryStats } from "@/lib/incident-history";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -32,7 +35,10 @@ import {
   castEscalationVote,
   generateLinearTicketDraft,
   generateSuggestedResponse,
+  setIncidentSeverity,
 } from "@/lib/monitoring.functions";
+
+const SEVERITY_LEVELS = ["low", "medium", "high", "critical"] as const;
 
 export const Route = createFileRoute("/incident/$id")({
   head: () => ({
@@ -108,6 +114,7 @@ function IncidentRoom() {
       "escalation_votes",
       "escalation_packets",
       "linear_ticket_drafts",
+      "incident_severity_changes",
     ],
     [
       ["incident", id],
@@ -117,9 +124,11 @@ function IncidentRoom() {
       ["incident-votes", id],
       ["incident-packet", id],
       ["linear-draft", id],
+      ["incident-severity-log", id],
     ],
   );
   const present = usePresence(`room:incident:${id}`, me?.id ?? null, me?.name);
+  const history = useIncidentHistoryStats();
 
   const incident = useQuery({
     queryKey: ["incident", id],
@@ -211,9 +220,24 @@ function IncidentRoom() {
     },
   });
 
+  const severityLog = useQuery({
+    queryKey: ["incident-severity-log", id],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("incident_severity_changes")
+        .select("id, specialist_id, from_severity, to_severity, created_at")
+        .eq("incident_id", id)
+        .order("created_at", { ascending: false })
+        .limit(8);
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
   const generate = useServerFn(generateSuggestedResponse);
   const vote = useServerFn(castEscalationVote);
   const generateDraft = useServerFn(generateLinearTicketDraft);
+  const changeSeverity = useServerFn(setIncidentSeverity);
 
   const [fields, setFields] = useState<LinearFields | null>(null);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved">("idle");
@@ -266,7 +290,7 @@ function IncidentRoom() {
   }
 
   const data = incident.data;
-  const readOnly = data.status === "resolved";
+  const readOnly = data.status === "resolved" || data.status === "closed";
   const onlineCount = Math.max(
     1,
     new Set([...specialists.filter((s) => s.is_online).map((s) => s.id), ...present.map((p) => p.id)]).size,
@@ -377,18 +401,17 @@ function IncidentRoom() {
     }
   };
 
-  const setStatus = async (status: "confirmed" | "resolved") => {
-    const patch =
-      status === "resolved"
-        ? { status, resolved_at: new Date().toISOString() }
-        : { status, resolved_at: null };
-    const { error } = await supabase.from("incidents").update(patch).eq("id", id);
-    if (error) {
-      toast.error("Could not update the incident.");
-      return;
+  const onSetSeverity = async (level: string) => {
+    setBusy(true);
+    try {
+      await changeSeverity({ data: { incidentId: id, severity: level, specialistId: me?.id ?? null } });
+      refresh([["incident", id], ["incident-severity-log", id], ["incidents", "active"]]);
+      toast.success(`Severity set to ${level}`);
+    } catch {
+      toast.error("Could not change the severity.");
+    } finally {
+      setBusy(false);
     }
-    refresh([["incident", id], ["incidents", "active"], ["incidents", "archive"]]);
-    toast.success(status === "resolved" ? "Incident resolved and archived" : "Incident confirmed");
   };
 
   return (
@@ -415,21 +438,55 @@ function IncidentRoom() {
               : `Started ${timeAgo(data.created_at)}`}
           </span>
         </div>
-        {!readOnly && (
-          <div className="mt-4 flex flex-wrap gap-2">
-            {data.status === "forming" && (
-              <Button size="sm" onClick={() => setStatus("confirmed")}>
-                <CheckCircle2 className="h-4 w-4" aria-hidden /> Confirm incident
+        <IncidentComparison
+          className="mt-3"
+          category={data.category}
+          ticketCount={data.ticket_count}
+          stats={history.data}
+        />
+        <IncidentActions
+          className="mt-4"
+          incidentId={id}
+          currentStatus={data.status}
+          specialistId={me?.id ?? null}
+          onDone={() =>
+            refresh([["incident", id], ["incident-notes", id], ["incidents", "active"], ["incidents", "archive"]])
+          }
+        />
+
+        <div className="mt-4 rounded border border-border p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <SlidersHorizontal className="h-4 w-4 text-muted-foreground" aria-hidden />
+            <span className="text-sm font-medium">Severity</span>
+            {SEVERITY_LEVELS.map((level) => (
+              <Button
+                key={level}
+                size="sm"
+                variant={data.severity === level ? "default" : "secondary"}
+                disabled={busy || data.severity === level}
+                onClick={() => void onSetSeverity(level)}
+              >
+                {level}
               </Button>
+            ))}
+            {data.severity_locked && (
+              <span className="text-xs text-muted-foreground">set by hand — no longer auto-adjusted</span>
             )}
-            <Button size="sm" variant="secondary" onClick={() => setStatus("resolved")}>
-              <CheckCircle2 className="h-4 w-4" aria-hidden /> Resolve incident
-            </Button>
           </div>
-        )}
+          <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
+            {(severityLog.data ?? []).length === 0 && <li>No manual severity changes yet.</li>}
+            {(severityLog.data ?? []).map((entry) => (
+              <li key={entry.id}>
+                {nameOf(entry.specialist_id)} changed severity {entry.from_severity} → {entry.to_severity} ·{" "}
+                {timeAgo(entry.created_at)}
+              </li>
+            ))}
+          </ul>
+        </div>
+
         {readOnly && (
           <p className="mt-4 rounded border border-ok/40 bg-ok/10 px-3 py-2 text-sm text-ok">
-            This incident is resolved — the room is read-only.
+            This incident is {data.status === "closed" ? "closed" : "resolved"} — the room is read-only.
           </p>
         )}
       </Card>

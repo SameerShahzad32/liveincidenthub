@@ -39,8 +39,10 @@ function Archive() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("incidents")
-        .select("id, title, status, severity, ticket_count, created_at, resolved_at, affected_area")
-        .eq("status", "resolved")
+        .select(
+          "id, title, status, severity, ticket_count, created_at, resolved_at, affected_area, closed_reason",
+        )
+        .in("status", ["resolved", "closed"])
         .order("created_at", { ascending: false });
       if (error) throw error;
       return data ?? [];

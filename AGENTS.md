@@ -8,3 +8,6 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+- Keep authentication at the existing route shell and gate existing pages there, so their URLs remain stable.
+- Keep demo specialist selection separate from account sign-in, because this workspace uses seeded specialist identities.

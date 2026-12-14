@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.5"
+    PostgrestVersion: "14.17"
   }
   public: {
     Tables: {
@@ -20,6 +20,7 @@ export type Database = {
           updated_at: string
           value: string
         }
+        ComputedFields: never
         Insert: {
           key: string
           updated_at?: string
@@ -41,6 +42,7 @@ export type Database = {
           status: string
           summary_text: string
         }
+        ComputedFields: never
         Insert: {
           example_ticket_ids?: string[]
           generated_at?: string
@@ -74,6 +76,7 @@ export type Database = {
           specialist_id: string
           voted_at: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           incident_id: string
@@ -113,6 +116,7 @@ export type Database = {
           subject: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           body?: string
           created_at?: string
@@ -149,6 +153,7 @@ export type Database = {
           incident_id: string
           specialist_id: string | null
         }
+        ComputedFields: never
         Insert: {
           content: string
           created_at?: string
@@ -188,6 +193,7 @@ export type Database = {
           is_active: boolean
           suggested_response_text: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -221,6 +227,7 @@ export type Database = {
           specialist_id: string | null
           to_severity: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           from_severity: string
@@ -270,6 +277,7 @@ export type Database = {
           ticket_count: number
           title: string
         }
+        ComputedFields: never
         Insert: {
           affected_area?: string
           category?: string
@@ -320,6 +328,7 @@ export type Database = {
           updated_at: string
           users_impacted_count: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           description?: string
@@ -373,6 +382,7 @@ export type Database = {
           is_online: boolean
           name: string
         }
+        ComputedFields: never
         Insert: {
           avatar_color?: string
           created_at?: string
@@ -397,6 +407,7 @@ export type Database = {
           holder: string
           id: string
         }
+        ComputedFields: never
         Insert: {
           heartbeat_at?: string
           holder: string
@@ -420,6 +431,7 @@ export type Database = {
           submitted_at: string
           user_email: string
         }
+        ComputedFields: never
         Insert: {
           added_by_specialist_id?: string | null
           body_text: string
